@@ -4780,35 +4780,89 @@ function fit(){
   camera.aspect=width/height; camera.updateProjectionMatrix(); dirty=true;
 }
 
+// 在有纹理的方块上保留六个面的 UV，增加窄倒角以便侧光勾勒边界。
+function masonry(w,h,bevel){
+  const geo=new THREE.BoxGeometry(w,h,w,3,3,3),p=geo.attributes.position,n=geo.attributes.normal;
+  for(let i=0;i<p.count;i++){
+    const normal=new THREE.Vector3(n.getX(i),n.getY(i),n.getZ(i));
+    for(const [axis,half] of [['x',w/2],['y',h/2],['z',w/2]]){
+      const j='XYZ'['xyz'.indexOf(axis)],v=p['get'+j](i),edge=Math.abs(v)>half-.001;
+      if(edge&&!normal[axis])normal[axis]=Math.sign(v);
+      p['set'+j](i,Math.sign(v)*(edge?half:half-bevel));
+    }
+    normal.normalize();
+    for(let k=0;k<3;k++)p.setComponent(i,k,p.getComponent(i,k)-Math.sign(normal.getComponent(k))*bevel+normal.getComponent(k)*bevel);
+    n.setXYZ(i,normal.x,normal.y,normal.z);
+    const [a,b]=i<32?['Z','Y']:i<64?['X','Z']:['X','Y'];
+    const uv=geo.attributes.uv,u=uv.getX(i),v=uv.getY(i);
+    const remap=(q,axis)=>q<.01?0:q>.99?1:q<.5?bevel/(axis==='Y'?h:w):1-bevel/(axis==='Y'?h:w);
+    uv.setXY(i,remap(u,a),remap(v,b));
+  }
+  return geo;
+}
+function pickupBadge(type,color){
+  const key='badge'+type;
+  if(!MATS[key]){
+    const paths={star:icons.star,helmet:icons.shield,life:icons.plus,shovel:icons.wrench,grenade:icons.flame,
+      timer:'M2 1H18V4H16V7L12 10L16 13V16H18V19H2V16H4V13L8 10L4 7V4H2Z M7 4V6L10 8L13 6V4Z M7 16L10 13L13 16Z'};
+    const map=makeCanvasTex((ctx,size)=>{
+      ctx.translate(size/2,size/2);ctx.fillStyle='#132036';ctx.beginPath();ctx.arc(0,0,60,0,2*Math.PI);ctx.fill();
+      ctx.strokeStyle='#'+color.toString(16).padStart(6,'0');ctx.lineWidth=8;ctx.stroke();
+      ctx.scale(4.3,4.3);ctx.translate(-10,-10);ctx.fillStyle=ctx.strokeStyle;
+      ctx.fill(new Path2D(paths[type]),'evenodd');
+    });
+    MATS[key]=regMat(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false}));
+  }
+  const badge=new THREE.Sprite(MATS[key]);badge.scale.setScalar(26);
+  return badge;
+}
+
 function initSharedAssets(){
-  GEO.brickFull=regGeo(new THREE.BoxGeometry(47.4,30,47.4));
-  GEO.brickHalf=regGeo(new THREE.BoxGeometry(47.4,19,47.4));
-  GEO.steel=regGeo(new THREE.BoxGeometry(47.7,35,47.7));
-  GEO.water=regGeo(new THREE.BoxGeometry(TILE,8,TILE));
-  GEO.ice=regGeo(new THREE.BoxGeometry(TILE,5,TILE));
-  GEO.trunk=regGeo(new THREE.CylinderGeometry(4,5.5,24,10));
+  GEO.brickFull=regGeo(masonry(47.4,30,1.8));
+  GEO.brickHalf=regGeo(masonry(47.4,27,2.6));
+  GEO.steel=regGeo(masonry(47.7,35,2.4));
+  GEO.water=regGeo(new THREE.PlaneGeometry(TILE,TILE).rotateX(-Math.PI/2));
+  GEO.ice=regGeo(new THREE.PlaneGeometry(TILE,TILE).rotateX(-Math.PI/2));
   GEO.leaf17=regGeo(new THREE.IcosahedronGeometry(17,1));
   GEO.leaf12=regGeo(new THREE.IcosahedronGeometry(12,1));
   GEO.leaf10=regGeo(new THREE.IcosahedronGeometry(10,1));
-  GEO.basePlat=regGeo(new THREE.BoxGeometry(TILE,18,TILE));
+  GEO.basePlat=regGeo(masonry(47.8,18,3.5));
   GEO.baseDisc=regGeo(new THREE.CylinderGeometry(15,17,8,20));
   GEO.baseWing=regGeo(new THREE.BoxGeometry(16,4,7));
   GEO.baseHead=regGeo(new THREE.OctahedronGeometry(7,0));
   GEO.baseHalo=regGeo(new THREE.TorusGeometry(22,1.6,8,28));
   GEO.particle=regGeo(new THREE.IcosahedronGeometry(5,0));
-  GEO.bullet=regGeo(new THREE.SphereGeometry(5,12,10));
-  GEO.bossBullet=regGeo(new THREE.SphereGeometry(7,12,10));
+  GEO.bullet=regGeo(new THREE.SphereGeometry(1.65,10,8));
+  GEO.bossBullet=regGeo(new THREE.SphereGeometry(2.55,10,8));
   GEO.scorch=regGeo(new THREE.PlaneGeometry(52,52));
   GEO.empRing=regGeo(new THREE.TorusGeometry(1,0.08,10,48));
   GEO.portalRing=regGeo(new THREE.RingGeometry(15,21,24));
-  GEO.puCore=regGeo(new THREE.OctahedronGeometry(11.5,0));
   GEO.puRing=regGeo(new THREE.TorusGeometry(16.5,2.6,10,24));
   GEO.puBeam=regGeo(new THREE.CylinderGeometry(6,13,62,12,1,true));
-  GEO.tread=regGeo(new THREE.BoxGeometry(9,12,46));
-  GEO.lug=regGeo(new THREE.BoxGeometry(8.2,2,3.2));
-  GEO.hull=regGeo(new THREE.BoxGeometry(30,13,38));
-  GEO.turret=regGeo(new THREE.CylinderGeometry(11,12.5,10,20));
-  GEO.ring=regGeo(new THREE.CylinderGeometry(8,9,2.5,12));
+  GEO.lug=regGeo(new THREE.BoxGeometry(5.7,.8,3.15));
+  GEO.star=regGeo(new THREE.OctahedronGeometry(3.9));
+  GEO.core=regGeo(new THREE.OctahedronGeometry(5.6));
+  GEO.furnace=regGeo(new THREE.OctahedronGeometry(6.5));
+  GEO.trail=regGeo(new THREE.CylinderGeometry(1,.08,1,6,1,true).translate(0,-.5,0));
+  MATS.rubber=regMat(new THREE.MeshStandardMaterial({color:0x111825,roughness:.86}));
+  MATS.gunmetal=regMat(new THREE.MeshStandardMaterial({color:0x3f5366,metalness:.53,roughness:.46}));
+  MATS.steelEdge=regMat(new THREE.MeshStandardMaterial({color:0xa4bdce,metalness:.5,roughness:.31}));
+  MATS.brass=regMat(new THREE.MeshStandardMaterial({color:0xffbe40,emissive:0xff8107,emissiveIntensity:.26,metalness:.55,roughness:.32}));
+  MATS.crimson=regMat(new THREE.MeshStandardMaterial({color:0xff4821,emissive:0xf21c04,emissiveIntensity:1.15}));
+  MATS.headlamp=regMat(new THREE.MeshStandardMaterial({color:0xfff7de,emissive:0xffd882,emissiveIntensity:1.15}));
+  MATS.exhaust=regMat(new THREE.SpriteMaterial({
+    map:makeCanvasTex((c,s)=>{
+      const grad=c.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+      grad.addColorStop(0,'#d8e4eaac');grad.addColorStop(.48,'#b5c1cd62');grad.addColorStop(1,'#9baabb00');
+      c.fillStyle=grad;c.fillRect(0,0,s,s);
+    },64),transparent:true,depthWrite:false,opacity:.73
+  }));
+  MATS.bore=regMat(new THREE.MeshBasicMaterial({color:0x080b14,side:THREE.DoubleSide}));
+  MATS.armorRing=regMat(new THREE.MeshBasicMaterial({color:0x66ffbb,transparent:true,opacity:.72,depthWrite:false}));
+  for(const [key,color] of [['muzzleFlash',0xffcf6b],['bossFlash',0xff4823],['enemyFlash',0xff8058]]){
+    MATS[key]=regMat(new THREE.SpriteMaterial({map:glowTex,color,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  }
+
   GEO.shield=regGeo(new THREE.SphereGeometry(31,20,14));
   GEO.armorRing=regGeo(new THREE.TorusGeometry(26,2.1,8,6));
   GEO.weather=regGeo(new THREE.OctahedronGeometry(2.6,0));
@@ -4818,7 +4872,6 @@ function initSharedAssets(){
   MATS.steel=regMat(new THREE.MeshStandardMaterial({map:getTex('steel'),roughness:.35,metalness:.28}));
   MATS.water=regMat(new THREE.MeshStandardMaterial({map:getTex('water'),color:0xc1ffff,transparent:true,opacity:.88,roughness:.16,metalness:.38}));
   MATS.ice=regMat(new THREE.MeshStandardMaterial({map:getTex('ice'),roughness:.12,metalness:.28}));
-  MATS.trunk=regMat(new THREE.MeshStandardMaterial({color:0x6b4a2c,roughness:.9}));
   MATS.rubble=regMat(new THREE.MeshStandardMaterial({color:0x4a4a52,roughness:.9}));
   MATS.playerBullet=regMat(new THREE.MeshBasicMaterial({color:0xffe084}));
   MATS.enemyBullet=regMat(new THREE.MeshBasicMaterial({color:0xff8f7a}));
@@ -4954,26 +5007,25 @@ function buildArena(){
     var m=new THREE.Mesh(regGeo(new THREE.BoxGeometry(w,h,d)),mat);
     m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; scene.add(m); return m;
   }
-  wallBox(676,wallH,th,312,wallH/2,-13,wallMat);
-  wallBox(676,wallH,th,312,wallH/2,637,wallMat);
-  wallBox(th,wallH,702,-13,wallH/2,312,wallMat);
-  wallBox(th,wallH,702,637,wallH/2,312,wallMat);
-
-  var glowMat=regMat(new THREE.MeshStandardMaterial({color:0x495269,emissive:0x071321,emissiveIntensity:.18,roughness:.45}));
-  wallBox(680,4,30,312,wallH+2,-13,glowMat);
-  wallBox(680,4,30,312,wallH+2,637,glowMat);
-  wallBox(30,4,706,-13,wallH+2,312,glowMat);
-  wallBox(30,4,706,637,wallH+2,312,glowMat);
+  for(const edge of [-13,637]){
+    wallBox(624,wallH,th,312,wallH/2,edge,wallMat);
+    wallBox(th,wallH,676,edge,wallH/2,312,wallMat);
+  }
+  const glowMat=regMat(new THREE.MeshStandardMaterial({color:0x495269,emissive:0x071321,emissiveIntensity:.18}));
+  for(const edge of [-14,638]){
+    wallBox(624,4,28,312,wallH+2,edge,glowMat);
+    wallBox(28,4,680,edge,wallH+2,312,glowMat);
+  }
 
   var merlonMat=regMat(new THREE.MeshStandardMaterial({color:0xffb638,roughness:.48,metalness:.6}));
   var merlonGeo=regGeo(new THREE.BoxGeometry(26,10,26));
-  for(var i=0;i<=14;i++){
-    var mx=-26+i*48;
+  for(var i=0;i<13;i++){
+    var mx=24+i*48;
     if(Math.abs(mx-312)>70){
       var m1=new THREE.Mesh(merlonGeo,merlonMat); m1.position.set(mx,wallH+7,-13); m1.castShadow=true; scene.add(m1);
       var m2=new THREE.Mesh(merlonGeo,merlonMat); m2.position.set(mx,wallH+7,637); m2.castShadow=true; scene.add(m2);
     }
-    var mz=-26+i*48;
+    var mz=24+i*48;
     if(Math.abs(mz-312)>70){
       var m3=new THREE.Mesh(merlonGeo,merlonMat); m3.position.set(-13,wallH+7,mz); m3.castShadow=true; scene.add(m3);
       var m4=new THREE.Mesh(merlonGeo,merlonMat); m4.position.set(637,wallH+7,mz); m4.castShadow=true; scene.add(m4);
@@ -4981,14 +5033,16 @@ function buildArena(){
   }
 
   var pillarMat=regMat(new THREE.MeshStandardMaterial({color:0x53617b,roughness:.5,metalness:.7}));
-  var pillarGeo=regGeo(new THREE.BoxGeometry(38,60,38));
+  var pillarGeo=regGeo(masonry(36,52,3));
   var lampGeo=regGeo(new THREE.OctahedronGeometry(9,0));
-  var pts=[[-13,-13],[637,-13],[-13,637],[637,637],[-13,312],[637,312]];
+  var pts=[[-18,-18],[642,-18],[-18,642],[642,642],[-18,312],[642,312]];
   arenaLamps=[];
   for(i=0;i<pts.length;i++){
-    var pil=new THREE.Mesh(pillarGeo,pillarMat); pil.position.set(pts[i][0],30,pts[i][1]); pil.castShadow=true; pil.receiveShadow=true; scene.add(pil);
+    var pil=new THREE.Mesh(pillarGeo,pillarMat); pil.position.set(pts[i][0],26,pts[i][1]); pil.castShadow=true; pil.receiveShadow=true; scene.add(pil);
     var lamp=new THREE.Mesh(lampGeo,regMat(new THREE.MeshStandardMaterial({color:0xffed9f,emissive:0xffaa28,emissiveIntensity:1})));
-    lamp.position.set(pts[i][0],68,pts[i][1]); scene.add(lamp); arenaLamps.push(lamp);
+    wallBox(35,3,35,pts[i][0],53,pts[i][1],goldTrim);
+    wallBox(21,4,21,pts[i][0],56,pts[i][1],glowMat);
+    lamp.position.set(pts[i][0],65,pts[i][1]); scene.add(lamp); arenaLamps.push(lamp);
   }
 }
 
@@ -4999,7 +5053,7 @@ function buildTileMesh(r,c,type){
     var hp=(game.tileHP&&game.tileHP[r])?game.tileHP[r][c]:2;
     var cracked=hp<=1;
     var m=new THREE.Mesh(cracked?GEO.brickHalf:GEO.brickFull, cracked?MATS.brickCracked:MATS.brick);
-    m.position.set(x,cracked?9.5:15,z); m.castShadow=true; m.receiveShadow=true;
+    m.position.set(x,cracked?13.5:15,z); m.castShadow=true; m.receiveShadow=true;
     g=new THREE.Group(); g.add(m);
   }else if(type===T.STEEL){
     var isBaseWall=game.baseWalls && game.baseWalls.some(function(w){return w.r===r&&w.c===c;});
@@ -5010,25 +5064,23 @@ function buildTileMesh(r,c,type){
     if(isBaseWall) g.userData.baseSteelMat=mat;
   }else if(type===T.WATER){
     var w=new THREE.Mesh(GEO.water,MATS.water);
-    w.position.set(x,4.2,z); w.receiveShadow=true;
+    w.position.set(x,1,z); w.receiveShadow=true;
     g=new THREE.Group(); g.add(w); g.userData.water=w;
   }else if(type===T.TREE){
     g=new THREE.Group();
-    var trunk=new THREE.Mesh(GEO.trunk,MATS.trunk);
-    trunk.position.set(x,12,z); trunk.castShadow=true; g.add(trunk);
     var isArctic=game.themeKey==='arctic';
     var leafMat=new THREE.MeshStandardMaterial({color:isArctic?0x2e6f5e:0x2f8a44,roughness:.75,flatShading:true,transparent:true,opacity:1});
     var leafMat2=new THREE.MeshStandardMaterial({color:isArctic?0x72b6b0:0x43ab58,roughness:.75,flatShading:true,transparent:true,opacity:1});
     var canopy=new THREE.Group(); canopy.position.set(x,0,z);
-    [[0,30,0,GEO.leaf17],[9,24,7,GEO.leaf12],[-9,25,-6,GEO.leaf12],[4,38,-5,GEO.leaf10]].forEach(function(p,i){
+    [[0,14,0,GEO.leaf17],[10,9,8,GEO.leaf12],[-10,9,-7,GEO.leaf12],[4,25,-5,GEO.leaf10]].forEach(function(p,i){
       var leaf=new THREE.Mesh(p[3], i%2?leafMat:leafMat2);
-      leaf.position.set(p[0],p[1],p[2]); leaf.castShadow=true; canopy.add(leaf);
+      leaf.position.set(p[0],p[1],p[2]);leaf.rotation.y=i*1.7; leaf.castShadow=true; canopy.add(leaf);
     });
     g.add(canopy);
     g.userData.canopy=canopy; g.userData.leafMats=[leafMat,leafMat2];
   }else if(type===T.ICE){
     var i2=new THREE.Mesh(GEO.ice,MATS.ice);
-    i2.position.set(x,2.6,z); i2.receiveShadow=true;
+    i2.position.set(x,ROAD_Y+.06,z); i2.receiveShadow=true;
     g=new THREE.Group(); g.add(i2);
   }else if(type===T.BASE){
     g=new THREE.Group();
@@ -5041,6 +5093,12 @@ function buildTileMesh(r,c,type){
         roughness:.3,metalness:.85,
         emissive:dmg?0xc93a12:0xfd9d16, emissiveIntensity:dmg?.7:.52
       });
+      const trim=new THREE.Mesh(chamferedPlate(41,3,41,6),MATS.gunmetal);
+      trim.position.set(x,18,z);g.add(trim);
+      for(const side of [-1,1]){
+        const vent=new THREE.Mesh(sharedPart('baseRidge',()=>new THREE.BoxGeometry(2.6,2.4,20)),gold);
+        vent.position.set(x+side*18,19.5,z);g.add(vent);
+      }
       var disc=new THREE.Mesh(GEO.baseDisc,gold); disc.position.set(x,22,z); disc.castShadow=true; g.add(disc);
       var wingL=new THREE.Mesh(GEO.baseWing,gold); wingL.position.set(x-11,28,z); wingL.rotation.z=.5; g.add(wingL);
       var wingR=new THREE.Mesh(GEO.baseWing,gold); wingR.position.set(x+11,28,z); wingR.rotation.z=-.5; g.add(wingR);
@@ -5052,7 +5110,7 @@ function buildTileMesh(r,c,type){
     }else{
       for(var ri=0;ri<6;ri++){
         var chunk=new THREE.Mesh(new THREE.BoxGeometry(10+Math.random()*11,6+Math.random()*8,10+Math.random()*11),MATS.rubble);
-        chunk.position.set(x+(Math.random()-.5)*28,5,z+(Math.random()-.5)*28);
+        chunk.position.set(x+(Math.random()-.5)*20,ROAD_Y+chunk.geometry.parameters.height/2,z+(Math.random()-.5)*20);
         chunk.rotation.y=Math.random()*Math.PI; chunk.castShadow=true; chunk.receiveShadow=true; g.add(chunk);
       }
     }
@@ -5067,141 +5125,200 @@ function tankColorHex(t){
   if(t.type==='armor') return t.hp<=1?0x9ec0e6:(t.hp<=2?0x7fa8d8:0x5a8fc0);
   return {basic:0xff4335,fast:0xf28938,power:0xa95ee0,armor:0x5a8fc0,elite:0xdca832}[t.type]||0xd9534f;
 }
+// 每种车型只烘焙一次静态装甲。活动件（炮架、履块、核心）保持独立。
+const BOSS_SCALE=1.22, ROAD_Y=.4;
+const partsCache=new Map();
+function sharedPart(key,build){
+  if(!partsCache.has(key)) partsCache.set(key,regGeo(build()));
+  return partsCache.get(key);
+}
+function bakeParts(parent,key,parts){
+  const groups=new Map();
+  for(const part of parts){
+    if(!groups.has(part.material)) groups.set(part.material,[]);
+    groups.get(part.material).push(part);
+  }
+  let index=0;
+  for(const [mat,items] of groups){
+    const geo=sharedPart(key+':'+index++,()=>{
+      const positions=[],normals=[],v=new THREE.Vector3(),n=new THREE.Matrix3();
+      for(const m of items){
+        m.updateMatrix(); n.getNormalMatrix(m.matrix);
+        const {position,normal}=m.geometry.attributes,ix=m.geometry.index;
+        for(let i=0;i<(ix?ix.count:position.count);i++){
+          const j=ix?ix.getX(i):i;
+          v.fromBufferAttribute(position,j).applyMatrix4(m.matrix);
+          positions.push(v.x,v.y,v.z);
+          v.fromBufferAttribute(normal,j).applyNormalMatrix(n);
+          normals.push(v.x,v.y,v.z);
+        }
+      }
+      const geom=new THREE.BufferGeometry();
+      geom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      geom.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+      return geom;
+    });
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.castShadow=mesh.receiveShadow=true;
+    parent.add(mesh);
+  }
+}
+function chamferedPlate(w,h,d,cut){
+  return sharedPart(['plate',w,h,d,cut].join('/'),()=>{
+    const x=w/2,z=d/2,s=new THREE.Shape();
+    s.moveTo(-x+cut,-z); s.lineTo(x-cut,-z); s.lineTo(x,-z+cut);
+    s.lineTo(x,z-cut); s.lineTo(x-cut,z); s.lineTo(-x+cut,z);
+    s.lineTo(-x,z-cut); s.lineTo(-x,-z+cut); s.closePath();
+    return new THREE.ExtrudeGeometry(s,{depth:h-.8,bevelThickness:.4,bevelSize:.32,bevelSegments:1})
+      .rotateX(-Math.PI/2).translate(0,-(h-.8)/2,0);
+  });
+}
 function buildTankMesh(t){
-  var g=new THREE.Group();
-  var body=new THREE.MeshStandardMaterial({color:tankColorHex(t),roughness:.48,metalness:t.isBoss?.48:.32});
-  var dark=new THREE.MeshStandardMaterial({color:0x111821,roughness:.85,metalness:.25});
-  var metal=new THREE.MeshStandardMaterial({color:t.isBoss?0x2d323d:0x394653,roughness:.38,metalness:.78});
-  var bright=new THREE.MeshStandardMaterial({color:t.isPlayer?0xffe989:(t.isBoss?0xff5b2e:0xffd5bf),emissive:t.isBoss?0xd62400:0x7b400c,emissiveIntensity:t.isBoss?1.3:.7});
-  var goldMat=new THREE.MeshStandardMaterial({color:0xffe48f,emissive:0xff9f24,emissiveIntensity:.45,roughness:.3,metalness:.85});
-
-  var chassis=new THREE.Group();
-  g.add(chassis);
-
-  function panel(w,h,d,x,y,z,mat,parent){
-    var part=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-    part.position.set(x,y,z); part.castShadow=true; (parent||chassis).add(part); return part;
+  const boss=t.isBoss,player=t.isPlayer,lv=player?t.level:0,fast=t.type==='fast';
+  const key=(player?'player'+lv:t.type),twin=boss||t.type==='elite'||(player&&lv>=2);
+  const armored=boss||t.type==='armor'||lv===3,accented=lv>0||t.type==='elite';
+  const g=new THREE.Group(),ud=g.userData,chassis=new THREE.Group(),turret=new THREE.Group();
+  g.add(chassis,turret); g.scale.setScalar(boss?BOSS_SCALE:1);
+  const body=new THREE.MeshStandardMaterial({color:tankColorHex(t),roughness:.39,metalness:.28});
+  const dark=MATS.rubber,metal=MATS.gunmetal,gold=MATS.brass,edge=MATS.steelEdge;
+  const bright=boss?MATS.crimson:MATS.headlamp,trim=boss?bright:accented?gold:edge;
+  const box=sharedPart('unitBox',()=>new THREE.BoxGeometry(1,1,1));
+  const cylinder=sharedPart('unitCylinder',()=>new THREE.CylinderGeometry(1,1,1,12));
+  const parts=[];
+  function part(geo,mat,x,y,z,w=1,h=1,d=1){
+    const m=new THREE.Mesh(geo,mat);
+    m.position.set(x,y,z); m.scale.set(w,h,d); parts.push(m); return m;
   }
-
-  // 履带 + 动态履块
-  var lugs=[];
-  for(var s=-1;s<=1;s+=2){
-    var tread=new THREE.Mesh(GEO.tread,dark);
-    tread.position.set(s*16,6,0); tread.castShadow=true; tread.receiveShadow=true; chassis.add(tread);
-    for(var li=0;li<6;li++){
-      var lug=new THREE.Mesh(GEO.lug,metal);
-      lug.position.set(s*16,12.2,-17.5+li*7);
-      chassis.add(lug); lugs.push({mesh:lug,base:-17.5+li*7});
+  function panel(w,h,d,x,y,z,mat){return part(box,mat,x,y,z,w,h,d);}
+  function disc(r,h,x,y,z,mat){return part(cylinder,mat,x,y,z,r,h,r);}
+  function bake(suffix){bakeParts(suffix==='hull'?chassis:turret,key+suffix,parts.splice(0));}
+  const deck=fast?13:boss?16:14.6;
+  // 车体与轮组。履带环中心线为两段直线和两个半圆，外沿不超过 17。
+  part(chamferedPlate(23,deck-4.6,30.6,3.3),body,0,(deck+4.6)/2,0);
+  panel(20,4,30.8,0,6.5,0,dark);
+  const tread=sharedPart('trackBelt',()=>{
+    const s=new THREE.Shape();
+    s.moveTo(-11,4.65); s.lineTo(11,4.65);
+    s.absarc(11,0,4.65,Math.PI/2,-Math.PI/2,true); s.lineTo(-11,-4.65);
+    s.absarc(-11,0,4.65,-Math.PI/2,-Math.PI*1.5,true);
+    return new THREE.ExtrudeGeometry(s,{depth:5.2,bevelEnabled:false,curveSegments:5})
+      .translate(0,0,-2.6).rotateY(Math.PI/2);
+  });
+  for(const s of [-1,1]){
+    part(tread,dark,s*13.3,5.4,0);
+    for(let j=-2;j<=2;j++){
+      const r=Math.abs(j)===2?2.95:2.47,z=j*5.45;
+      disc(r,.66,s*16.1,5.4,z,metal).rotation.z=Math.PI/2;
+      disc(r*.57,.44,s*16.52,5.4,z,edge).rotation.z=Math.PI/2;
+      disc(.7,.3,s*16.81,5.4,z,dark).rotation.z=Math.PI/2;
     }
-    panel(4,2,28,13*s,19,0,body);
-    panel(5,3,3,10*s,18,-18,bright);
-    panel(3,1,11,7*s,19,13,dark);
+    panel(4.8,1.45,23,s*12,11.6,0,body);
+    panel(3.4,2.2,2.4,s*8.4,deck-1,-14.7,metal);
+    panel(2.5,1.4,.65,s*8.4,deck-1,-16.05,bright);
+    panel(3.2,1.45,1.4,s*8,deck-1.4,15.4,MATS.crimson);
+    if(armored||t.type==='elite'){
+      for(let j=-1;j<=1;j++){
+        panel(2.6,5.8,8.4,s*15.5,11.6,j*9.1,boss?metal:body);
+        panel(2.9,1,7.4,s*15.5,14.6,j*9.1,lv===3?gold:trim);
+      }
+    }
+    if(fast){
+      disc(1.25,2.5,8*s,deck+.6,12,metal);
+      disc(.38,11,8*s,deck+6,12,edge);
+      disc(.62,1.2,8*s,deck+11.3,12,bright);
+    }
+    if(t.type==='power') panel(3.4,3.3,12,12.6*s,13.7,1,metal);
   }
-
-  // 车体与炮塔
-  var hull=new THREE.Mesh(GEO.hull,body);
-  hull.position.y=12.5; hull.castShadow=true; hull.receiveShadow=true; chassis.add(hull);
-  var turret=new THREE.Mesh(GEO.turret,body);
-  turret.position.y=24; turret.castShadow=true; chassis.add(turret);
-  var ring=new THREE.Mesh(GEO.ring,metal); ring.position.y=30; chassis.add(ring);
-
-  var gun=new THREE.Group(); chassis.add(gun);
-
-  if(t.isPlayer){
-    // LV1-2 单管 + 制退器
-    var gSingle=new THREE.Group();
-    panel(5.5,5.5,26,0,24,-20,metal,gSingle);
-    var muzzle1=panel(7.5,7.5,9,0,24,-33,metal,gSingle);
-    gun.add(gSingle);
-
-    // LV2+ 前装甲护杠 & 加长制退环
-    var gLv2=new THREE.Group();
-    panel(26,4,4,0,12,-21,metal,chassis);
-    panel(9,9,5,0,24,-36,goldMat,gLv2);
-    gun.add(gLv2);
-
-    // LV3+ 双联主炮
-    var gTwin=new THREE.Group();
-    for(var ts=-1;ts<=1;ts+=2){
-      panel(4.6,4.6,29,ts*4.6,24,-21,metal,gTwin);
-      panel(6.6,6.6,8,ts*4.6,24,-35,goldMat,gTwin);
+  for(let j=0;j<3;j++) panel(11,.65,.65,0,deck+.18,11.6+j*1.35,dark);
+  panel(11,1.9,1.6,0,9,-15.7,metal);
+  if(lv>=1) panel(20,2.4,1.45,0,10.4,-16.2,lv===3?gold:edge);
+  disc(9.7,1.8,0,deck+.6,0,dark);
+  disc(9.2,.8,0,deck+1.4,0,trim);
+  bake('hull');
+  const lugs=new THREE.InstancedMesh(GEO.lug,metal,36);
+  lugs.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lugs.frustumCulled=false;
+  chassis.add(lugs);
+  // 炮塔原点即炮轴。所有部件都随炮塔旋转并在击毁时整体分离。
+  const half=boss?5.25:4.5;
+  turret.position.y=deck+1.7+half;
+  part(chamferedPlate(boss?22:20,half*2,19,4),body,0,0,0);
+  panel(14,3,2.2,0,.6,9.4,metal);
+  for(const s of [-1,1]){
+    panel(2.4,4.7,10,s*10,-.15,.1,armored?metal:body);
+    panel(1.25,1.15,8,s*10.8,2,.1,trim);
+    if(boss){
+      panel(4.4,6.2,10,s*12.4,.25,1,metal);
+      for(const y of [-1,1]) for(const x of [-1,1]){
+        disc(.8,1,s*12.4+x,y+.25,-4.1,bright).rotation.x=Math.PI/2;
+      }
     }
-    gun.add(gTwin);
-
-    // LV4 满级黄金裙甲 + 能量核
-    var gLv4=new THREE.Group();
-    for(var sk=-1;sk<=1;sk+=2){
-      panel(4.5,8,34,sk*18.5,14,0,goldMat,gLv4);
-      panel(2,3,20,sk*14,20,0,bright,gLv4);
-    }
-    var core=new THREE.Mesh(new THREE.OctahedronGeometry(6.5,0),goldMat);
-    core.position.y=34.5; gLv4.add(core);
-    chassis.add(gLv4);
-
-    // 基础金星（LV1-3）
-    var star=new THREE.Mesh(new THREE.OctahedronGeometry(5.2,0),goldMat);
-    star.position.y=32.5; chassis.add(star);
-
-    // 无敌护盾球 + 反应装甲环
-    var shield=new THREE.Mesh(GEO.shield,
-      new THREE.MeshStandardMaterial({color:0x7ddcff,transparent:true,opacity:.18,emissive:0x2d7ab0,roughness:.12}));
-    shield.position.y=17; shield.visible=false; g.add(shield);
-
-    var armorRing=new THREE.Mesh(GEO.armorRing,
-      new THREE.MeshBasicMaterial({color:0x66ffbb,transparent:true,opacity:.72}));
-    armorRing.position.y=8; armorRing.rotation.x=Math.PI/2; armorRing.visible=false; g.add(armorRing);
-
-    g.userData.shield=shield;
-    g.userData.armorRing=armorRing;
-    g.userData.gSingle=gSingle;
-    g.userData.gLv2=gLv2;
-    g.userData.gTwin=gTwin;
-    g.userData.gLv4=gLv4;
-    g.userData.star=star;
-    g.userData.core=core;
-    g.userData.muzzle1=muzzle1;
-  }else if(t.isBoss){
-    // 巨型领主 Boss：双粗炮管 + 肩部火箭巢 + 熔岩炉心
-    for(var bs=-1;bs<=1;bs+=2){
-      panel(6.5,6.5,32,bs*6.2,24.5,-22,metal,gun);
-      panel(8.5,8.5,9,bs*6.2,24.5,-38,bright,gun);
-      panel(6,10,36,bs*19.5,14,0,metal);
-      panel(9,8,16,bs*15.5,27,3,dark);
-      panel(6,4,3,bs*15.5,27,-5.5,bright);
-    }
-    var bossCore=new THREE.Mesh(new THREE.OctahedronGeometry(8,0),bright);
-    bossCore.position.set(0,36,0); chassis.add(bossCore);
-    g.userData.bossCore=bossCore;
-    g.scale.setScalar(1.36);
-  }else if(t.type==='elite'){
-    // 双联精英车
-    for(var es=-1;es<=1;es+=2){
-      panel(4.2,4.2,27,es*4.4,24,-20,metal,gun);
-      panel(6,6,7,es*4.4,24,-33,goldMat,gun);
-      panel(4,6,28,es*17.5,14,0,goldMat);
-    }
-    panel(10,3,4,0,32.5,0,bright);
-  }else{
-    var bLen=t.type==='power'?32:26;
-    panel(5.5,5.5,bLen,0,24,-(bLen/2+7),metal,gun);
-    panel(7.5,7.5,8,0,24,-(bLen+7),metal,gun);
-    panel(9,2,3,0,32,0,bright);
-    if(t.type==='armor'){
-      for(var as=-1;as<=1;as+=2){ panel(5.5,8,34,as*17.5,14.5,0,body); panel(3,4,14,as*12.5,25,2,metal); }
-    }else if(t.type==='fast'){
-      hull.scale.set(.92,.82,1.06);
-      panel(1.6,14,1.6,-9,27,15,metal); panel(1.6,14,1.6,9,27,15,metal);
-    }else if(t.type==='power'){
-      for(var ps=-1;ps<=1;ps+=2) panel(5,6,14,ps*13.5,24,4,metal);
-    }
+    panel(1.25,.6,5.8,s*6.2,half+.2,-1,trim).rotation.y=s*.3;
   }
-
-  g.userData.chassis=chassis;
-  g.userData.gun=gun;
-  g.userData.hull=body;
-  g.userData.bright=bright;
-  g.userData.lugs=lugs;
+  disc(5.4,1.35,0,half+.55,1,metal);
+  disc(4.35,.72,0,half+1.28,1,player||boss?gold:edge);
+  if(!player&&!boss){
+    panel(6,1.4,2.4,0,half+2,1,body);
+    panel(4.2,.8,1.25,0,half+2.2,-.4,bright);
+  }
+  const reach=boss?41:t.type==='power'?42:t.type==='elite'?36:lv>=2?39:lv===1?38:36;
+  const offset=boss?4.6:twin?4:0,r=boss?3.65:twin?2.85:3.35;
+  const barrels=[];
+  for(const side of twin?[-1,1]:[0]){
+    const x=side*offset;
+    disc(r+.65,4.2,x,0,-9.4,metal).rotation.x=Math.PI/2;
+    const slide=new THREE.Group(),tip=new THREE.Object3D();
+    slide.position.x=x;turret.add(slide);slide.add(tip);
+    tip.name='muzzle'+side;
+    barrels.push({slide,tip,x,r,reach,side,retract:0,kick:0});
+  }
+  bake('turret');
+  for(const b of barrels){
+    // 滑套原点位于炮膛前端，局部 -Z 是射向。炮口环空心，内壁后方保留黑色膛底。
+    b.tube=new THREE.Mesh(cylinder,metal);
+    b.tube.rotation.x=Math.PI/2;b.tube.castShadow=true;turret.add(b.tube);
+    disc(r*.82,1.45,0,0,7,trim).rotation.x=Math.PI/2;
+    const sleeve=sharedPart('sleeve'+r,()=>new THREE.CylinderGeometry(r,r,5,12,1,true).rotateX(-Math.PI/2));
+    const lip=sharedPart('lip'+r,()=>new THREE.RingGeometry(r*.63,r,12).rotateY(Math.PI));
+    const bore=sharedPart('bore'+r,()=>new THREE.CylinderGeometry(r*.63,r*.63,3,12,1,true).rotateX(-Math.PI/2));
+    part(sleeve,accented?gold:metal,0,0,2.5);
+    part(lip,boss?bright:edge,0,0,0);
+    part(bore,MATS.bore,0,0,1.5);
+    disc(r*.94,1,0,0,2.9,dark).rotation.x=Math.PI/2;
+    disc(r,.6,0,0,4.8,trim).rotation.x=Math.PI/2;
+    bakeParts(b.slide,key+'barrel',parts.splice(0));
+  }
+  if(player||boss){
+    const core=new THREE.Mesh(boss?GEO.furnace:lv===3?GEO.core:GEO.star,boss?bright:gold);
+    core.position.set(0,half+1.45,1); turret.add(core);ud.core=core;
+  }
+  if(player){
+    const shield=new THREE.Mesh(GEO.shield,new THREE.MeshStandardMaterial({
+      color:0x7ddcff,transparent:true,opacity:.18,emissive:0x2d7ab0,roughness:.12,depthWrite:false}));
+    shield.position.y=15;shield.visible=false;g.add(shield);
+    const armorRing=new THREE.Mesh(GEO.armorRing,MATS.armorRing);
+    armorRing.position.y=6;armorRing.rotation.x=Math.PI/2;armorRing.visible=false;g.add(armorRing);
+    Object.assign(ud,{shield,armorRing});
+  }
+  Object.assign(ud,{chassis,turret,barrels,hull:body,lugs,lv});
   return g;
+}
+const trackMatrix=new THREE.Matrix4();
+function rollTracks(ud,travel){
+  if(ud.travel===travel)return;
+  ud.travel=travel;
+  const r=5,arc=Math.PI*r,total=44+2*arc;
+  for(let j=0;j<18;j++){
+    const a=(travel+total*j/18)%total;
+    let y,z,angle;
+    if(a<22){y=r;z=11-a;angle=0;}
+    else if(a<22+arc){angle=-(a-22)/r;y=r*Math.cos(angle);z=-11+r*Math.sin(angle);}
+    else if(a<44+arc){angle=-Math.PI;y=-r;z=-11+a-22-arc;}
+    else{angle=-Math.PI-(a-44-arc)/r;y=r*Math.cos(angle);z=11+r*Math.sin(angle);}
+    trackMatrix.makeRotationX(angle);
+    ud.lugs.setMatrixAt(j,trackMatrix.setPosition(-13.3,5.4+y,z));
+    ud.lugs.setMatrixAt(j+18,trackMatrix.setPosition(13.3,5.4+y,z));
+  }
+  ud.lugs.instanceMatrix.needsUpdate=true;
 }
 
 /* ---- 场景资源安全释放与特效对象 ---- */
@@ -5210,6 +5327,7 @@ function dispose(obj){
   scene.remove(obj);
   var mats=new Set();
   obj.traverse(function(n){
+    if(n.isInstancedMesh)n.dispose();
     if(n.isMesh && n.geometry && !SHARED_GEOS.has(n.geometry)) n.geometry.dispose();
     if(n.material){
       if(Array.isArray(n.material)) n.material.forEach(function(m){ if(!SHARED_MATS.has(m)) mats.add(m); });
@@ -5220,27 +5338,21 @@ function dispose(obj){
 }
 function killMesh(obj){ if(obj&&obj.mesh){ dispose(obj.mesh); obj.mesh=null; } }
 
-function spawnTurretDebris(x,z,color,isBoss){
-  if(!scene) return;
-  var grp=new THREE.Group();
-  var mat=new THREE.MeshStandardMaterial({color:color,roughness:.55,metalness:.35});
-  var dark=new THREE.MeshStandardMaterial({color:0x2a313c,roughness:.5,metalness:.7});
-  var tur=new THREE.Mesh(GEO.turret,mat); grp.add(tur);
-  var bar=new THREE.Mesh(new THREE.BoxGeometry(5,5,20),dark); bar.position.set(0,0,-14); grp.add(bar);
-  if(isBoss) grp.scale.setScalar(1.4);
-  grp.position.set(x,26,z);
-  scene.add(grp);
-  var a=Math.random()*Math.PI*2, sp=75+Math.random()*85;
-  game.turrets.push({
-    mesh:grp, x:x, y:26, z:z,
-    vx:Math.cos(a)*sp, vy:165+Math.random()*95+(isBoss?60:0), vz:Math.sin(a)*sp,
-    rx:(Math.random()-.5)*11, ry:(Math.random()-.5)*13, rz:(Math.random()-.5)*10,
-    life:1.35, maxLife:1.35, bounced:false
-  });
+function detachTurret(t){
+  const ud=t.mesh.userData,grp=ud.turret;
+  // 保持原炮塔的炮管数量、缩放、角度及配色。车身和炮塔会在不同时间释放。
+  scene.attach(grp);
+  const paint=ud.hull.clone();
+  grp.traverse(m=>{if(m.material===ud.hull)m.material=paint;});
+  const a=Math.random()*2*Math.PI,speed=60+Math.random()*65;
+  game.turrets.push({mesh:grp,x:grp.position.x,y:grp.position.y,z:grp.position.z,
+    vx:Math.cos(a)*speed,vy:145+Math.random()*85+(t.isBoss?60:0),vz:Math.sin(a)*speed,
+    rx:(Math.random()-.5)*5,ry:(Math.random()-.5)*10,rz:(Math.random()-.5)*5,
+    bounds:new THREE.Box3(),life:1.35,maxLife:1.35,bounced:false});
 }
 
 function addScorch(x,z,scale){
-  if(!scene) return;
+  if(!scene||game.grid[Math.floor(z/TILE)]?.[Math.floor(x/TILE)]===T.WATER)return;
   if(game.scorches.length>=22){
     var old=game.scorches.shift(); dispose(old.mesh);
   }
@@ -5265,7 +5377,11 @@ function spawnEmpRing(x,z){
 function startDeathAnim(t){
   if(t && t.mesh){
     if(t.portal){ dispose(t.portal); t.portal=null; }
-    game.dying.push({mesh:t.mesh,t:0});
+    t.mesh.position.set(t.x+tankSize(t)/2,ROAD_Y,t.y+tankSize(t)/2);
+    if(t.mesh.userData.shield)t.mesh.userData.shield.visible=false;
+    if(t.mesh.userData.armorRing)t.mesh.userData.armorRing.visible=false;
+    detachTurret(t);
+    game.dying.push({mesh:t.mesh,scale:t.mesh.scale.x,t:0});
     t.mesh=null;
   }
 }
@@ -5306,138 +5422,135 @@ function clear3DBoard(){
 }
 
 function shortAngleDiff(a,b){
-  var d=(b-a+Math.PI*3)%(Math.PI*2)-Math.PI;
-  return d;
+  return Math.atan2(Math.sin(b-a),Math.cos(b-a));
 }
-/* 炮管防穿模：沿炮管方向探测前方墙体/其他坦克，近距离时把炮管向炮塔内回缩，必要时轻微缩短 */
-var _gunBoxes=[];
-function gunSolidAt(px,py,self){
-  if(px<0||py<0||px>=W||py>=H) return true;
-  var tl=game.grid[Math.floor(py/TILE)][Math.floor(px/TILE)];
-  if(tl===T.BRICK||tl===T.STEEL||tl===T.BASE) return true;
-  for(var i=0;i<_gunBoxes.length;i++){
-    var o=_gunBoxes[i];
-    if(o.t!==self&&px>o.x&&px<o.x+o.s&&py>o.y&&py<o.y+o.s) return true;
+// 射线与矩形的首次接触距离；同一算法用于炮口净空和每个物理子步的弹道。
+function rayBox(x,z,dx,dz,left,top,right,bottom){
+  let near=0,far=Infinity;
+  if(Math.abs(dx)<1e-8){
+    if(x<left||x>right)return Infinity;
+  }else{
+    const a=(left-x)/dx,b=(right-x)/dx;
+    near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
   }
-  return false;
+  if(Math.abs(dz)<1e-8){
+    if(z<top||z>bottom)return Infinity;
+  }else{
+    const a=(top-z)/dz,b=(bottom-z)/dz;
+    near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
+  }
+  return near<=far?near:Infinity;
 }
-function applyGunClearance(t,ud,dt){
-  var reach=37,maxR=16.5,sc=t.isBoss?1.36:1;
-  if(t.isPlayer){ reach=(t.level||0)>=2?39:38.5; maxR=16; }
-  else if(t.isBoss){ reach=42.5; maxR=13.5; }
-  else if(t.type==='elite') reach=36.5;
-  else if(t.type==='power') reach=43;
-  var target=0;
-  if(!(t.signal>0)){
-    var sz=tankSize(t),cx=t.x+sz/2,cy=t.y+sz/2,a=t.visualRot||0,fxv=-Math.sin(a),fzv=-Math.cos(a);
-    var rw=reach*sc,lw=t.isBoss?15:8.5,best=rw;
-    for(var li=-1;li<=1;li++){
-      var ox=-fzv*li*lw,oy=fxv*li*lw;
-      for(var d=sz/2-3;;d+=2){   // 游戏碰撞允许车体陷入墙约1单位，所以从车体前沿稍内侧开始探测
-        if(d>=best) d=best;   // 最后一个采样点恰好落在炮口尖端
-        if(gunSolidAt(cx+fxv*d+ox,cy+fzv*d+oy,t)){
-          var lo=Math.max(sz/2-4,d-2),hi=d;   // 二分精确定位障碍面
-          if(d<=sz/2-3) lo=hi=d;
-          for(var bi=0;bi<6&&hi-lo>.05;bi++){
-            var mid=(lo+hi)/2;
-            if(gunSolidAt(cx+fxv*mid+ox,cy+fzv*mid+oy,t)) hi=mid; else lo=mid;
-          }
-          best=Math.min(best,hi); break;
-        }
-        if(d>=best) break;
-      }
+function wallDistance(x,z,dx,dz,limit,pad,hit){
+  let best=Infinity;
+  if(dx>1e-8)best=(W-pad-x)/dx;
+  else if(dx< -1e-8)best=(pad-x)/dx;
+  if(dz>1e-8)best=Math.min(best,(H-pad-z)/dz);
+  else if(dz< -1e-8)best=Math.min(best,(pad-z)/dz);
+  const endX=x+dx*limit,endZ=z+dz*limit;
+  const l=Math.max(0,Math.floor((Math.min(x,endX)-pad)/TILE));
+  const r=Math.min(COLS-1,Math.floor((Math.max(x,endX)+pad)/TILE));
+  const top=Math.max(0,Math.floor((Math.min(z,endZ)-pad)/TILE));
+  const bottom=Math.min(ROWS-1,Math.floor((Math.max(z,endZ)+pad)/TILE));
+  for(let row=top;row<=bottom;row++) for(let col=l;col<=r;col++){
+    const tile=game.grid[row][col];
+    if(tile!==T.BRICK&&tile!==T.STEEL&&tile!==T.BASE)continue;
+    const dist=rayBox(x,z,dx,dz,col*TILE-pad,row*TILE-pad,(col+1)*TILE+pad,(row+1)*TILE+pad);
+    if(dist<best){
+      best=dist;
+      if(hit){hit.row=row;hit.col=col;}
     }
-    if(best<rw) target=reach-best/sc+.5;
   }
-  var cur=ud.gunRet||0;
-  if(target>cur) cur=target;   // 遇障碍立即回缩，绝不允许插入
-  else cur+=(target-cur)*Math.min(1,(dt||1/60)*14);   // 离开障碍后再平滑伸出
-  if(cur<.02) cur=0;
-  ud.gunRet=cur;
-  var R=Math.min(cur,maxR),L=reach-7,k=Math.max(.5,1-(cur-R)/L);
-  ud.gun.position.z+=R-7*(1-k);
-  ud.gun.scale.z=k;
+  return Math.max(0,best);
 }
-function syncTankMesh(t, dt){
-  if(!t || t.dead){
-    if(t && t.portal){ dispose(t.portal); t.portal=null; }
-    killMesh(t); return;
+function turretClearance(t,ud,dt){
+  const scale=t.mesh.scale.x,yaw=t.gunYaw,dx=-Math.sin(yaw),dz=-Math.cos(yaw);
+  for(const b of ud.barrels){
+    const x=t.mesh.position.x-dz*b.x*scale,z=t.mesh.position.z+dx*b.x*scale;
+    const reach=b.reach*scale,pad=b.r*scale;
+    let nearest=wallDistance(x,z,dx,dz,reach+pad,pad);
+    for(let k=-1;k<game.enemies.length;k++){
+      const o=k<0?game.player:game.enemies[k];
+      if(!o||o===t||o.dead)continue;
+      const size=tankSize(o);
+      // 相向车辆的炮管在两车之间分配净空，避免已避开车身却仍互相穿入。
+      const rx=o.x+size/2-x,rz=o.y+size/2-z,along=rx*dx+rz*dz;
+      const otherYaw=o.gunYaw??TANK_ROT[o.dir];
+      if(along>0&&along<reach*2+2&&Math.abs(rx*dz-rz*dx)<(o.isBoss?11:7)+pad&&
+         Math.cos(otherYaw-yaw)<-.85){
+        nearest=Math.min(nearest,along*.5-.45);
+      }
+      nearest=Math.min(nearest,rayBox(x,z,dx,dz,o.x-pad,o.y-pad,o.x+size+pad,o.y+size+pad));
+    }
+    const target=Math.max(0,b.reach-(nearest-.2)/scale);
+    b.retract=Math.max(target,b.retract+(target-b.retract)*Math.min(1,dt*18));
+    const kick=Math.max(0,b.kick-game.time)*35;
+    const length=Math.max(12,b.reach-b.retract-kick);
+    b.slide.position.z=-length;
+    // 仅缩放炮身，保留制退器和内膛的真实直径；缩入炮塔的部分不从后方露出。
+    const span=Math.max(.01,length-13);
+    b.tube.position.set(b.x,0,-9-span/2);
+    b.tube.scale.set(b.r*.69,span,b.r*.69);
   }
+}
+function syncTankMesh(t,dt,shooting=false){
+  if(!t||t.dead){
+    if(t&&t.portal){dispose(t.portal);t.portal=null;}
+    killMesh(t);return;
+  }
+  if(t.mesh&&t.isPlayer&&t.mesh.userData.lv!==t.level)killMesh(t);
   if(!t.mesh){
     t.mesh=buildTankMesh(t);
-    t.visualRot=TANK_ROT[t.dir];
+    t.visualRot=t.visualRot??TANK_ROT[t.dir];
+    t.gunYaw=t.gunYaw??t.visualRot;
     scene.add(t.mesh);
   }
-  var sz=tankSize(t);
-  t.mesh.position.set(t.x+sz/2,0,t.y+sz/2);
-
-  // 平滑转向插值
-  var targetRot=TANK_ROT[t.dir];
-  if(t.visualRot===undefined) t.visualRot=targetRot;
-  var diff=shortAngleDiff(t.visualRot,targetRot);
-  t.visualRot+=diff*Math.min(1,(dt||1/60)*22);
+  const sz=tankSize(t),cx=t.x+sz/2,cz=t.y+sz/2;
+  t.mesh.position.set(cx,ROAD_Y,cz);
+  const target=TANK_ROT[t.dir],scale=t.isBoss?BOSS_SCALE:1;
+  let angle=t.visualRot+shortAngleDiff(t.visualRot,target)*Math.min(1,dt*22);
+  // 狭窄位置没有足够空间旋转矩形车体时，直接接入目标朝向，避免履带切进墙角。
+  const half=17*scale*(Math.abs(Math.sin(angle))+Math.abs(Math.cos(angle)));
+  if(half>sz/2-1){
+    if(boxSolid(cx-half,cz-half,half*2+1))angle=target;
+    else for(let k=-1;k<game.enemies.length;k++){
+      const o=k<0?game.player:game.enemies[k];
+      if(o&&o!==t&&!o.dead&&overlap(cx-half,cz-half,2*half,o.x,o.y,tankSize(o))){angle=target;break;}
+    }
+  }
+  t.visualRot=shortAngleDiff(0,angle);
   t.mesh.rotation.y=t.visualRot;
-
-  // 出生传送光阵
+  if(shooting){
+    t.gunYaw=target;t.shotTime=game.time;
+  }else if(t.shotTime===undefined||game.time-t.shotTime>.045){
+    t.gunYaw=shortAngleDiff(0,t.gunYaw+shortAngleDiff(t.gunYaw,target)*Math.min(1,dt*26));
+  }
+  const ud=t.mesh.userData;
+  ud.turret.rotation.y=t.gunYaw-t.visualRot;
   if(t.signal>0){
     if(!t.portal){
-      var pMat=new THREE.MeshBasicMaterial({color:t.isBoss?0xff5333:0xffa94d,side:THREE.DoubleSide,transparent:true,opacity:.85});
-      var pm=new THREE.Mesh(GEO.portalRing,pMat);
-      pm.rotation.x=-Math.PI/2; pm.position.set(t.x+sz/2,3,t.y+sz/2);
-      if(t.isBoss) pm.scale.setScalar(1.65);
-      scene.add(pm); t.portal=pm;
+      const mat=new THREE.MeshBasicMaterial({color:t.isBoss?0xff5333:0xffa94d,side:THREE.DoubleSide,transparent:true,opacity:.85});
+      t.portal=new THREE.Mesh(GEO.portalRing,mat);t.portal.rotation.x=-Math.PI/2;
+      t.portal.scale.setScalar(scale);scene.add(t.portal);
     }
-    t.portal.position.set(t.x+sz/2,3,t.y+sz/2);
-    t.portal.rotation.z=game.time*5;
-    t.mesh.scale.setScalar((t.isBoss?1.36:1)*clamp(1-t.signal/.9,.2,1));
-  }else if(t.portal){
-    dispose(t.portal); t.portal=null;
-    t.mesh.scale.setScalar(t.isBoss?1.36:1);
+    t.portal.position.set(cx,3,cz);t.portal.rotation.z=game.time*5;
+  }else if(t.portal){dispose(t.portal);t.portal=null;}
+  t.mesh.scale.setScalar(scale*clamp(1-(t.signal||0)/(t.isBoss?1.35:.88),.2,1));
+  turretClearance(t,ud,dt);
+  rollTracks(ud,t.track/scale);
+  if(ud.core){
+    ud.core.rotation.y=game.time*(t.rage?6:2.4);
+    if(t.isBoss)ud.core.scale.setScalar(1+.12*Math.sin(game.time*(t.rage?12:5)));
   }
-
-  var ud=t.mesh.userData;
-  // 开火炮管后坐 + 车体俯仰
-  var rec=Math.max(0,t.recoil||0);
-  ud.gun.position.z=rec*52; applyGunClearance(t,ud,dt);
-  if(ud.chassis) ud.chassis.rotation.x=-rec*.75;
-
-  // 履带履块循环滚动动画
-  if(ud.lugs){
-    var shift=((t.track||0)*0.7)%7;
-    for(var i=0;i<ud.lugs.length;i++){
-      var zPos=ud.lugs[i].base+shift;
-      if(zPos>21) zPos-=42;
-      ud.lugs[i].mesh.position.z=zPos;
-    }
-  }
-
-  // 玩家外观随火力等级实时进化
   if(t.isPlayer){
-    var lv=t.level||0;
-    if(ud.gSingle) ud.gSingle.visible=(lv<2);
-    if(ud.gLv2) ud.gLv2.visible=(lv===1);
-    if(ud.gTwin) ud.gTwin.visible=(lv>=2);
-    if(ud.gLv4) ud.gLv4.visible=(lv>=3);
-    if(ud.star){ ud.star.visible=(lv<3); ud.star.rotation.y=game.time*2.2; }
-    if(ud.core && lv>=3){ ud.core.rotation.y=game.time*3.2; ud.core.rotation.x=game.time*1.5; }
-    if(ud.shield){
-      ud.shield.visible=t.invincible>0;
-      if(t.invincible>0){
-        var fastFlash=t.invincible<3?Math.abs(Math.sin(game.time*18)):Math.abs(Math.sin(game.time*5));
-        ud.shield.material.opacity=.10+.15*fastFlash;
-        ud.shield.material.color.setHex(t.invincible<3?0xffd26a:0x7ddcff);
-      }
+    ud.shield.visible=t.invincible>0;
+    if(ud.shield.visible){
+      ud.shield.material.opacity=.10+.15*Math.abs(Math.sin(game.time*(t.invincible<3?18:5)));
+      ud.shield.material.color.setHex(t.invincible<3?0xffd26a:0x7ddcff);
     }
-    if(ud.armorRing){
-      ud.armorRing.visible=game.armorPlate>0;
-      ud.armorRing.rotation.z=game.time*1.8;
-    }
+    ud.armorRing.visible=game.armorPlate>0;ud.armorRing.rotation.z=game.time*1.8;
   }
-  if(t.isBoss && ud.bossCore){
-    ud.bossCore.rotation.y=game.time*(t.rage?6:2.4);
-    ud.bossCore.scale.setScalar(1+.14*Math.sin(game.time*(t.rage?12:5)));
-    ud.hull.color.setHex(tankColorHex(t));
-  }
+  if(t.isBoss)ud.hull.color.setHex(tankColorHex(t));
 
   // 受击闪白优先级高于金星呼吸光（修复原版 Bug）
   if(t.flash>0){
@@ -5502,7 +5615,7 @@ function makeTank(x,y,dir,type,isPlayer){
     size:isBoss?TS_BOSS:TS, isPlayer:!!isPlayer, isBoss:isBoss,
     speed:isPlayer?168:cfg.speed,
     hp:isPlayer?1:cfg.hp, maxHp:isPlayer?1:cfg.hp,
-    level:0, cool:0, bulletsAlive:0, invincible:isPlayer?3:0,
+    level:0, cool:0, nextBarrel:0, bulletsAlive:0, invincible:isPlayer?3:0,
     moving:false, track:0, dustAcc:0, think:Math.random()*1.1,
     bonus:false, dead:false, rage:false, burstLeft:0, burstTimer:0,
     slideDir:dir, slideSpeed:0, inTree:false, revealed:0,
@@ -5683,14 +5796,14 @@ function anyTankAt(x,y,size){
 }
 
 /* ===================== 特效与粒子 ===================== */
-function addParticle(x,y,vx,vy,life,color,size,startY){
+function addParticle(x,y,vx,vy,life,color,size,startY=20,rise=0){
   if(!scene || game.particles.length>140) return;
-  var m=new THREE.Mesh(GEO.particle,particleMat(color));
-  m.position.set(x,startY||26,y);
+  const m=color==='smoke'?new THREE.Sprite(MATS.exhaust):new THREE.Mesh(GEO.particle,particleMat(color));
+  m.position.set(x,startY,y);
   scene.add(m);
-  game.particles.push({x:x,y:y,vx:vx,vy:vy,life:life,maxLife:life,color:color,size:size,startY:startY||24,mesh:m});
+  game.particles.push({x:x,y:y,vx:vx,vy:vy,life:life,maxLife:life,color:color,size:size,startY,rise,mesh:m});
 }
-function explode(x,y,big,dirX,dirY){
+function explode(x,y,big,dirX,dirY,height=20){
   if(flashLight){
     flashLight.position.set(x,76,y);
     flashLight.intensity=big?4200:1850;
@@ -5699,11 +5812,11 @@ function explode(x,y,big,dirX,dirY){
   for(i=0;i<n;i++){
     var a=Math.random()*Math.PI*2, sp=(big?235:135)*(.35+Math.random());
     addParticle(x,y,Math.cos(a)*sp,Math.sin(a)*sp,.38+Math.random()*.48,
-      i%3===0?'#fff4c8':(i%3===1?'#ffb347':'#ff6636'),(big?7.5:5)*(.5+Math.random()));
+      i%3===0?'#fff4c8':(i%3===1?'#ffb347':'#ff6636'),(big?7.5:5)*(.5+Math.random()),height);
   }
   for(i=0;i<(big?8:3);i++){
     var a2=Math.random()*Math.PI*2, sp2=(big?125:68)*Math.random();
-    addParticle(x,y,Math.cos(a2)*sp2,Math.sin(a2)*sp2,.55+Math.random()*.42,'#6d717a',big?12:8);
+    addParticle(x,y,Math.cos(a2)*sp2,Math.sin(a2)*sp2,.55+Math.random()*.42,'smoke',big?36:24,height,32);
   }
   if(big) addScorch(x,y,1.05);
   game.shake=Math.min(13,game.shake+(big?6.5:2.2));
@@ -5832,6 +5945,7 @@ function bossAI(e,p,dt){
     if(e.burstTimer<=0){
       fireBossVolley(e, e.rage?5:3);
       e.burstLeft--; e.burstTimer=.22;
+      if(!e.burstLeft&&e.returnDir!==undefined){e.dir=e.returnDir;delete e.returnDir;}
     }
     return;
   }
@@ -5840,7 +5954,7 @@ function bossAI(e,p,dt){
     if(e.warning<=0){
       fireBossVolley(e, e.rage?5:3);
       if(e.rage){ e.burstLeft=1; e.burstTimer=.24; }
-      if(e.returnDir!==undefined){ e.dir=e.returnDir; delete e.returnDir; }
+      if(!e.burstLeft&&e.returnDir!==undefined){ e.dir=e.returnDir; delete e.returnDir; }
     }
     return;
   }
@@ -5890,7 +6004,10 @@ function ai(e,p,dt){
   // 精英连发队列
   if(e.burstLeft>0){
     e.burstTimer-=dt;
-    if(e.burstTimer<=0){ e.cool=0; tryFire(e); e.burstLeft--; e.burstTimer=.18; }
+    if(e.burstTimer<=0){
+      e.cool=0;tryFire(e);e.burstLeft--;e.burstTimer=.18;
+      if(!e.burstLeft&&e.returnDir!==undefined){e.dir=e.returnDir;delete e.returnDir;}
+    }
     return;
   }
   if(e.warning>0){
@@ -5898,7 +6015,7 @@ function ai(e,p,dt){
     if(e.warning<=0){
       tryFire(e);
       if(e.type==='elite'){ e.burstLeft=1; e.burstTimer=.18; }
-      if(e.returnDir!==undefined){ e.dir=e.returnDir; delete e.returnDir; }
+      if(!e.burstLeft&&e.returnDir!==undefined){ e.dir=e.returnDir; delete e.returnDir; }
     }
     return;
   }
@@ -5988,7 +6105,7 @@ function pulse(){
     if(Math.hypot(ecx-pcx,ecy-pcy)<195){
       e.stun=e.isBoss?1.35:2.8;
       e.warning=0; e.burstLeft=0;
-      if(e.returnDir!==undefined){ e.dir=e.returnDir; delete e.returnDir; }
+      if(!e.burstLeft&&e.returnDir!==undefined){ e.dir=e.returnDir; delete e.returnDir; }
       e.flash=.18;
       e.hp -= e.isBoss?2:1;
       if(e.isBoss) updateBossHUD(e);
@@ -5997,64 +6114,90 @@ function pulse(){
   }
 }
 
-function spawnBullet(owner, cx, cy, vx, vy, dir, power, isBossBullet){
-  var size=isBossBullet?14:10;
-  var b={
-    x:cx-size/2, y:cy-size/2, vx:vx, vy:vy, dir:dir,
-    owner:owner, power:power, life:2.6, size:size,
-    fromPlayer:owner.isPlayer, isBoss:!!isBossBullet, mesh:null
-  };
-  var bm=new THREE.Mesh(isBossBullet?GEO.bossBullet:GEO.bullet,
-    b.fromPlayer?MATS.playerBullet:(isBossBullet?MATS.bossBullet:MATS.enemyBullet));
-  bm.position.set(cx,18,cy);
-  var spr=new THREE.Sprite(new THREE.SpriteMaterial({
-    map:glowTex,color:b.fromPlayer?0xffcf6b:(isBossBullet?0xff4d33:0xff7d6b),
-    transparent:true,blending:THREE.AdditiveBlending,depthWrite:false
-  }));
-  spr.scale.set(isBossBullet?40:30,isBossBullet?40:30,1);
-  bm.add(spr);
-  b.mesh=bm; scene.add(bm);
-  game.bullets.push(b);
-  owner.bulletsAlive++;
-}
-
-function fireBossVolley(e, count){
-  if(e.dead) return;
-  var diff=DIFFS[difficulty];
-  e.cool=(e.rage?1.25:1.65)*diff.coolMul;
-  e.recoil=.13;
-  var sz=e.size, cx=e.x+sz/2, cy=e.y+sz/2, d=DIRS[e.dir];
-  var baseA=Math.atan2(d.y,d.x);
-  var spd=ENEMY_TYPES.boss.bspeed*(e.rage?1.18:1);
-  var spread=count===5?[-.34,-.17,0,.17,.34]:[-.22,0,.22];
-  for(var i=0;i<spread.length;i++){
-    var a=baseA+spread[i];
-    spawnBullet(e, cx+Math.cos(a)*28, cy+Math.sin(a)*28, Math.cos(a)*spd, Math.sin(a)*spd, e.dir, 2, true);
+function muzzleFX(t,b,pos){
+  const d=DIRS[t.dir],boss=t.isBoss;
+  b.kick=game.time+(boss?.13:.105);
+  // 固定在发射瞬间的世界坐标，不跟随后坐、转弯或下一帧的车身移动。
+  const flash=new THREE.Sprite(boss?MATS.bossFlash:MATS.muzzleFlash);
+  flash.position.copy(pos);flash.scale.setScalar(boss?23:17);scene.add(flash);
+  game.particles.push({x:pos.x,y:pos.z,vx:0,vy:0,life:.065,maxLife:.065,size:boss?23:17,
+    startY:pos.y,mesh:flash,flash:true});
+  for(let i=0;i<(boss?6:4);i++){
+    const smoke=i===0,speed=smoke?24:65+Math.random()*60,side=(Math.random()-.5)*54;
+    addParticle(pos.x,pos.z,d.x*speed-d.y*side,d.y*speed+d.x*side,smoke?.28:.102,
+      smoke?'smoke':i%2?'#fff4bd':'#ff9a35',smoke?13:1.25,pos.y,smoke?32:10);
   }
+}
+function spawnBullet(owner,tip,vx,vy,power){
+  const boss=owner.isBoss,size=boss?14:10;
+  const b={x:tip.x-size/2,y:tip.z-size/2,height:tip.y,vx,vy,dir:owner.dir,
+    owner,power,life:2.6,size,fromPlayer:owner.isPlayer,isBoss:boss,travel:0};
+  const mat=b.fromPlayer?MATS.playerBullet:boss?MATS.bossBullet:MATS.enemyBullet;
+  const mesh=new THREE.Mesh(boss?GEO.bossBullet:GEO.bullet,mat);
+  mesh.position.copy(tip);
+  const glow=new THREE.Sprite(b.fromPlayer?MATS.muzzleFlash:boss?MATS.bossFlash:MATS.enemyFlash);
+  glow.scale.setScalar(boss?24:17);mesh.add(glow);
+  // 三维曳光参与深度测试，沿已飞过的路径增长。
+  const trail=new THREE.Mesh(GEO.trail,mat);
+  trail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(vx,0,vy).normalize());
+  trail.visible=false;mesh.add(trail);
+  b.mesh=mesh;b.trail=trail;
+  scene.add(mesh);game.bullets.push(b);owner.bulletsAlive++;
+  return b;
+}
+function fireBossVolley(e,count){
+  if(e.dead)return;
+  e.cool=(e.rage?1.25:1.65)*DIFFS[difficulty].coolMul;
+  syncTankMesh(e,0,true);
+  const guns=e.mesh.userData.barrels;
+  const tips=guns.map(b=>b.tip.getWorldPosition(new THREE.Vector3()));
+  const d=DIRS[e.dir],base=Math.atan2(d.y,d.x),speed=ENEMY_TYPES.boss.bspeed*(e.rage?1.18:1);
+  const angles=count===5?[-.34,-.17,0,.17,.34]:[-.22,0,.22];
+  for(const angle of angles){
+    const which=angle===0?e.nextBarrel:angle<0?0:1;
+    spawnBullet(e,tips[which],Math.cos(base+angle)*speed,Math.sin(base+angle)*speed,2);
+  }
+  e.nextBarrel^=1;
+  guns.forEach((b,i)=>muzzleFX(e,b,tips[i]));
   Sound.enemyShot(true);
-  for(var k=0;k<7;k++) addParticle(cx+d.x*28,cy+d.y*28,d.x*110+(Math.random()-.5)*90,d.y*110+(Math.random()-.5)*90,.2,'#ff8a4c',6);
+}
+function tryFire(t){
+  if(t.cool>0||t.dead)return;
+  const maxB=t.isPlayer?[2,2,3,4][t.level]:(t.type==='elite'?2:1);
+  if(t.bulletsAlive>=maxB)return;
+  const sc=waveScale();
+  t.cool=t.isPlayer?(.29-.028*t.level)*game.reload:((1.08+Math.random()*1.15)/(1+Math.min(.85,sc*.075)))*DIFFS[difficulty].coolMul;
+  const d=DIRS[t.dir],speed=t.isPlayer?440+t.level*72:ENEMY_TYPES[t.type].bspeed*(1+Math.min(.25,sc*.02));
+  syncTankMesh(t,0,true);
+  const guns=t.mesh.userData.barrels,gun=guns[t.nextBarrel%guns.length];
+  const tip=gun.tip.getWorldPosition(new THREE.Vector3());
+  spawnBullet(t,tip,d.x*speed,d.y*speed,t.isPlayer?t.level:0);
+  muzzleFX(t,gun,tip);
+  if(guns.length===2)t.nextBarrel^=1;
+  if(t.isPlayer){t.revealed=2.4;game.stats.shots++;Sound.shot(t.level);}
+  else Sound.enemyShot(false);
 }
 
-function tryFire(t){
-  if(t.cool>0||t.dead) return;
-  var maxB=t.isPlayer?[2,2,3,4][t.level]:(t.type==='elite'?2:1);
-  if(t.bulletsAlive>=maxB) return;
-  var diff=DIFFS[difficulty], sc=waveScale();
-  t.cool=t.isPlayer?(.29-.028*t.level)*game.reload:((1.08+Math.random()*1.15)/(1+Math.min(.85,sc*.075)))*diff.coolMul;
-  t.recoil=.105;
-  var sz=tankSize(t), cx=t.x+sz/2, cy=t.y+sz/2, d=DIRS[t.dir];
-  var spd=t.isPlayer?(440+t.level*72):(ENEMY_TYPES[t.type].bspeed||300)*(1+Math.min(.25,sc*.02));
-  spawnBullet(t, cx+d.x*22, cy+d.y*22, d.x*spd, d.y*spd, t.dir, t.isPlayer?t.level:0, false);
-  if(t.isPlayer){
-    t.revealed=2.4;
-    game.stats.shots++;
-    Sound.shot(t.level);
-  }else{
-    Sound.enemyShot(false);
+// 对整个子步扫掠，按距离解决首个障碍，不让弹体跳过薄墙、近敌或斜向墙角。
+function traceBullet(b,dt){
+  const x=b.x+b.size/2,z=b.y+b.size/2,speed=Math.hypot(b.vx,b.vy);
+  const dx=b.vx/speed,dz=b.vy/speed,step=speed*dt;
+  const hit={row:-1,col:-1,tank:null,border:false};
+  let dist=wallDistance(x,z,dx,dz,step,0,hit);
+  if(dist>step){dist=step;hit.row=hit.col=-1;}
+  else if(hit.row<0)hit.border=true;
+  const pad=b.size/2;
+  for(let k=0;k<(b.fromPlayer?game.enemies.length:1);k++){
+    const t=b.fromPlayer?game.enemies[k]:game.player;
+    if(!t||t.dead)continue;
+    const sz=tankSize(t);
+    const d=rayBox(x,z,dx,dz,t.x-pad,t.y-pad,t.x+sz+pad,t.y+sz+pad);
+    if(d<dist||(d===dist&&hit.row<0&&!hit.border)){
+      dist=d;hit.tank=t;hit.row=hit.col=-1;hit.border=false;
+    }
   }
-  for(var i=0;i<4;i++){
-    addParticle(cx+d.x*22,cy+d.y*22,d.x*90+(Math.random()-.5)*70,d.y*90+(Math.random()-.5)*70,.16,'#ffd76a',4);
-  }
+  b.travel+=dist;b.x+=dx*dist;b.y+=dz*dist;
+  return hit;
 }
 
 /* ===================== 击杀、高爆溅射、伤害与道具 ===================== */
@@ -6090,7 +6233,6 @@ function destroyEnemy(e){
   e.dead=true;
   var sz=tankSize(e), cx=e.x+sz/2, cy=e.y+sz/2;
   startDeathAnim(e);
-  spawnTurretDebris(cx,cy,tankColorHex(e),e.isBoss);
   explode(cx,cy,true);
   Sound.explosion(true);
 
@@ -6178,17 +6320,26 @@ function baseDestroyed(){
   game.state='gameover'; Sound.gameOver(); showEnd(false);
 }
 
+const PICKUP=42;
 function spawnPowerup(){
-  var types=['star','helmet','shovel','life','grenade','timer'];
-  var type=types[Math.floor(Math.random()*types.length)];
-  var tries=0, r, c;
-  do{
-    r=5+Math.floor(Math.random()*7); c=Math.floor(Math.random()*COLS);
-    tries++;
-  }while(tries<35 && tileSolid(game.grid[r][c]));
-  if(tileSolid(game.grid[r][c])){ c=4; r=12; }
-  game.powerups.push({x:c*TILE+6,y:r*TILE+6,type:type,life:17,phase:0,mesh:null});
+  const types=['star','helmet','shovel','life','grenade','timer'];
+  const type=types[Math.floor(Math.random()*types.length)],free=[];
+  for(let r=5;r<=11;r++) for(let c=0;c<COLS;c++){
+    if(tileSolid(game.grid[r][c])||game.baseWalls.some(w=>w.r===r&&w.c===c))continue;
+    const x=c*TILE+(TILE-PICKUP)/2,y=r*TILE+(TILE-PICKUP)/2;
+    if(!game.powerups.some(p=>overlap(x,y,PICKUP,p.x,p.y,PICKUP)))free.push({x,y});
+  }
+  if(free.length)game.powerups.push({...free[Math.floor(Math.random()*free.length)],type,life:17,phase:0,mesh:null});
 }
+function fortifyWalls(){
+  for(const {r,c} of game.baseWalls){
+    if(game.grid[r][c]===T.STEEL)continue;
+    const x=c*TILE,y=r*TILE;
+    if(anyTankAt(x,y,TILE)||game.powerups.some(p=>overlap(x,y,TILE,p.x,p.y,PICKUP)))continue;
+    setTile(r,c,T.STEEL,0);
+  }
+}
+
 
 function applyPowerup(pu){
   var p=game.player, durMul=1+game.magnet*.25;
@@ -6209,7 +6360,7 @@ function applyPowerup(pu){
   }else if(pu.type==='shovel'){
     game.shovelTimer=Math.max(game.shovelTimer, 20*durMul);
     game.baseHP=3; rebuildTile(12,6);
-    for(let w of game.baseWalls) if(!anyTankAt(w.c*TILE+OFF,w.r*TILE+OFF,TS)) setTile(w.r,w.c,T.STEEL,0);
+    fortifyWalls();
     popup(p.x+TS/2,p.y+TS/2-34,'基地加固 · 满血修复!','#ffd76a');
   }else if(pu.type==='life'){
     game.lives++; Sound.life();
@@ -6239,8 +6390,8 @@ function update(dt){
   for(var di=game.dying.length-1;di>=0;di--){
     var dm=game.dying[di]; dm.t+=dt;
     var kk=Math.min(1,dm.t/.52);
-    dm.mesh.scale.setScalar(1-kk*.72);
-    dm.mesh.position.y=-kk*16;
+    dm.mesh.scale.setScalar(dm.scale*(1-kk*.72));
+    dm.mesh.position.y=ROAD_Y-kk*16;
     dm.mesh.rotation.y+=dt*7;
     if(kk>=1){ dispose(dm.mesh); game.dying.splice(di,1); }
   }
@@ -6249,14 +6400,18 @@ function update(dt){
     var td=game.turrets[ti]; td.life-=dt;
     td.vy-=480*dt;
     td.x+=td.vx*dt; td.y+=td.vy*dt; td.z+=td.vz*dt;
-    if(td.y<8){
-      td.y=8;
-      if(!td.bounced){ td.vy=Math.abs(td.vy)*.42; td.vx*=.6; td.vz*=.6; td.bounced=true; }
-      else{ td.vy=0; td.vx*=.85; td.vz*=.85; }
-    }
-    td.mesh.position.set(td.x,td.y,td.z);
-    td.mesh.rotation.x+=td.rx*dt; td.mesh.rotation.y+=td.ry*dt; td.mesh.rotation.z+=td.rz*dt;
     if(td.life<.35) td.mesh.scale.multiplyScalar(Math.pow(.04,dt));
+    td.mesh.rotation.x+=td.rx*dt; td.mesh.rotation.y+=td.ry*dt; td.mesh.rotation.z+=td.rz*dt;
+    td.mesh.position.set(td.x,td.y,td.z);
+    if(td.y<48){
+      td.mesh.updateMatrixWorld(true);
+      const bottom=td.bounds.setFromObject(td.mesh,true).min.y;
+      if(bottom<ROAD_Y){
+        td.y+=ROAD_Y-bottom;td.mesh.position.y=td.y;
+        if(!td.bounced){td.vy=Math.abs(td.vy)*.35;td.vx*=.55;td.vz*=.55;td.bounced=true;}
+        else{td.vy=td.vx=td.vz=td.rx=td.ry=td.rz=0;}
+      }
+    }
     if(td.life<=0){ dispose(td.mesh); game.turrets.splice(ti,1); }
   }
   // 焦痕淡出
@@ -6328,9 +6483,7 @@ function update(dt){
     if(game.shovelTimer>0){
       var ss=Math.ceil(game.shovelTimer);
       if(ss<=3&&ss!==game.warnSecShovel){ game.warnSecShovel=ss; Sound.warningTick(); }
-      for(let w of game.baseWalls){
-        if(game.grid[w.r][w.c]!==T.STEEL && !anyTankAt(w.c*TILE+OFF,w.r*TILE+OFF,TS)) setTile(w.r,w.c,T.STEEL,0);
-      }
+      fortifyWalls();
     }else{
       game.shovelTimer=0;
       for(var i=0;i<game.baseWalls.length;i++){
@@ -6350,7 +6503,6 @@ function update(dt){
   if(game.chain<=0) game.combo=0;
 
   p.cool-=dt; p.invincible=Math.max(0,p.invincible-dt);
-  p.recoil=Math.max(0,(p.recoil||0)-dt);
   p.revealed=Math.max(0,(p.revealed||0)-dt);
   p.inTree=tankOverlapsTile(p,T.TREE);
   if(p.invincible>0 && p.invincible<=3){
@@ -6372,7 +6524,7 @@ function update(dt){
 
   // 敌军更新
   for(const e of game.enemies){
-    e.cool-=dt; e.recoil=Math.max(0,(e.recoil||0)-dt);
+    e.cool-=dt;
     e.stun=Math.max(0,(e.stun||0)-dt); e.flash=Math.max(0,(e.flash||0)-dt);
     e.signal=Math.max(0,(e.signal||0)-dt);
     if(!e.dead && game.freezeTimer<=0 && e.stun<=0 && e.signal<=0) ai(e,p,dt);
@@ -6386,16 +6538,16 @@ function update(dt){
   // 子弹更新
   for(var b=game.bullets.length-1;b>=0&&game.state==='playing';b--){
     var bu=game.bullets[b];
-    bu.x+=bu.vx*dt; bu.y+=bu.vy*dt; bu.life-=dt;
+    const impact=traceBullet(bu,dt);bu.life-=dt;
     var px=bu.x+bu.size/2, py=bu.y+bu.size/2;
-    if(bu.life<=0 || px<0||py<0||px>=W||py>=H){
-      if(px<0||py<0||px>=W||py>=H) addParticle(clamp(px,2,W-2),clamp(py,2,H-2),0,0,.22,'#cfe0ff',4);
+    if(bu.life<=0||impact.border){
+      if(impact.border) addParticle(clamp(px,2,W-2),clamp(py,2,H-2),0,0,.22,'#cfe0ff',4,bu.height);
       killMesh(bu); game.bullets.splice(b,1);
       if(bu.owner) bu.owner.bulletsAlive=Math.max(0,bu.owner.bulletsAlive-1);
       continue;
     }
-    var tc=Math.floor(px/TILE), tr=Math.floor(py/TILE);
-    var tile=game.grid[tr][tc];
+    var tc=impact.col,tr=impact.row;
+    var tile=tr>=0?game.grid[tr][tc]:T.EMPTY;
     var consumed=false;
     if(bu.fromPlayer && tr>=11 && tc>=5 && tc<=7 && (tile===T.BRICK||tile===T.STEEL)){
       consumed=true; // 保护己方护城墙
@@ -6404,19 +6556,19 @@ function update(dt){
       game.tileHP[tr][tc]=Math.max(0,(game.tileHP[tr][tc]||1)-dmg);
       if(game.tileHP[tr][tc]<=0){
         setTile(tr,tc,T.EMPTY,0);
-        explode(px,py,false); Sound.brickBreak();
+        explode(px,py,false,0,0,bu.height); Sound.brickBreak();
       }else{
         rebuildTile(tr,tc);
-        for(var bi=0;bi<6;bi++) addParticle(px,py,(Math.random()-.5)*140,(Math.random()-.5)*140,.32,'#e07b4c',4.5);
+        for(var bi=0;bi<6;bi++) addParticle(px,py,(Math.random()-.5)*140,(Math.random()-.5)*140,.32,'#e07b4c',4.5,bu.height);
         Sound.brickCrack();
       }
       if(bu.fromPlayer && game.heSplash>0) triggerSplash(px,py,null);
       consumed=true;
     }else if(tile===T.STEEL){
       if(bu.power>=3){
-        setTile(tr,tc,T.EMPTY,0); explode(px,py,false); Sound.explosion(false);
+        setTile(tr,tc,T.EMPTY,0); explode(px,py,false,0,0,bu.height); Sound.explosion(false);
       }else{
-        for(var si2=0;si2<5;si2++) addParticle(px,py,-bu.vx*.3+(Math.random()-.5)*90,-bu.vy*.3+(Math.random()-.5)*90,.2,'#d8ecff',3.8);
+        for(var si2=0;si2<5;si2++) addParticle(px,py,-bu.vx*.3+(Math.random()-.5)*90,-bu.vy*.3+(Math.random()-.5)*90,.2,'#d8ecff',3.8,bu.height);
         Sound.steelClang();
       }
       if(bu.fromPlayer && game.heSplash>0) triggerSplash(px,py,null);
@@ -6425,7 +6577,7 @@ function update(dt){
       if(!bu.fromPlayer){
         game.baseHP--; game.damage=.4; game.baseAlertTimer=2.4;
         $('alertBanner').hidden=false;
-        explode(px,py,true); Sound.explosion(true); Sound.baseAlert();
+        explode(px,py,true,0,0,bu.height); Sound.explosion(true); Sound.baseAlert();
         rebuildTile(12,6);
         if(game.baseHP<=0) baseDestroyed();
         else popup(312,575,'⚠ 基地受损 ('+game.baseHP+'/3)','#ff8a6b',1.15);
@@ -6441,23 +6593,19 @@ function update(dt){
     // 命中坦克
     var hit=false;
     if(bu.fromPlayer){
-      for(var ei=0;ei<game.enemies.length;ei++){
-        var en=game.enemies[ei];
-        if(en.dead) continue;
-        if(overlap(bu.x,bu.y,bu.size,en.x,en.y,tankSize(en))){
-          en.flash=.14; en.hp -= (bu.power>=3 && en.isBoss?2:1);
-          game.stats.hits++; hit=true;
-          if(en.isBoss) updateBossHUD(en);
-          if(game.heSplash>0) triggerSplash(px,py,en);
-          if(en.hp<=0){ destroyEnemy(en); }
-          else{
-            if(en.type==='armor'||en.isBoss) Sound.armorHit(); else Sound.hit();
-            explode(px,py,false);
-          }
-          break;
+      const en=impact.tank;
+      if(en){
+        en.flash=.14; en.hp -= (bu.power>=3 && en.isBoss?2:1);
+        game.stats.hits++; hit=true;
+        if(en.isBoss) updateBossHUD(en);
+        if(game.heSplash>0) triggerSplash(px,py,en);
+        if(en.hp<=0){ destroyEnemy(en); }
+        else{
+          if(en.type==='armor'||en.isBoss) Sound.armorHit(); else Sound.hit();
+          explode(px,py,false,0,0,bu.height);
         }
       }
-    }else if(p && !p.dead && overlap(bu.x,bu.y,bu.size,p.x,p.y,TS)){
+    }else if(impact.tank===p){
       hit=true;
       if(p.invincible<=0){
         var spdN=Math.hypot(bu.vx,bu.vy)||1;
@@ -6482,7 +6630,7 @@ function update(dt){
         game.bullets.splice(Math.min(b,bj),1);
         if(bu.owner) bu.owner.bulletsAlive=Math.max(0,bu.owner.bulletsAlive-1);
         if(ob.owner) ob.owner.bulletsAlive=Math.max(0,ob.owner.bulletsAlive-1);
-        explode(px,py,false);
+        explode(px,py,false,0,0,bu.height);
         if(bj<b) b--;
         hit=true; break;
       }
@@ -6514,10 +6662,15 @@ function update(dt){
     pu2.life-=dt; pu2.phase+=dt;
     if(pu2.life<=0){ killMesh(pu2); game.powerups.splice(q,1); continue; }
     if(magR>0 && p && !p.dead){
-      var mdx=(p.x+TS/2)-(pu2.x+18), mdy=(p.y+TS/2)-(pu2.y+18), md=Math.hypot(mdx,mdy);
-      if(md<magR && md>2){ pu2.x+=mdx/md*175*dt; pu2.y+=mdy/md*175*dt; }
+      var mdx=(p.x+TS/2)-(pu2.x+PICKUP/2), mdy=(p.y+TS/2)-(pu2.y+PICKUP/2), md=Math.hypot(mdx,mdy);
+      if(md<magR&&md>2){
+        const step=Math.min(md,175*dt)/md;
+        const nx=pu2.x+mdx*step,ny=pu2.y+mdy*step;
+        if(!boxSolid(nx,pu2.y,PICKUP))pu2.x=nx;
+        if(!boxSolid(pu2.x,ny,PICKUP))pu2.y=ny;
+      }
     }
-    if(game.state==='playing' && p && !p.dead && overlap(p.x,p.y,TS,pu2.x,pu2.y,42)){
+    if(game.state==='playing' && p && !p.dead && overlap(p.x,p.y,TS,pu2.x,pu2.y,PICKUP)){
       applyPowerup(pu2); killMesh(pu2); game.powerups.splice(q,1);
     }
   }
@@ -6563,16 +6716,17 @@ function render(dt){
   dt=dt||1/60;
 
   // 同步坦克模型
-  _gunBoxes.length=0;
-  if(game.player&&!game.player.dead) _gunBoxes.push({t:game.player,x:game.player.x,y:game.player.y,s:tankSize(game.player)});
-  for(var gi=0;gi<game.enemies.length;gi++){ var ge=game.enemies[gi]; if(!ge.dead) _gunBoxes.push({t:ge,x:ge.x,y:ge.y,s:tankSize(ge)}); }
   if(game.player) syncTankMesh(game.player,dt);
   for(var i=0;i<game.enemies.length;i++) syncTankMesh(game.enemies[i],dt);
 
   // 同步子弹
   for(var b=0;b<game.bullets.length;b++){
     var bu=game.bullets[b];
-    if(bu.mesh) bu.mesh.position.set(bu.x+bu.size/2,18,bu.y+bu.size/2);
+    if(bu.mesh){
+      bu.mesh.position.set(bu.x+bu.size/2,bu.height,bu.y+bu.size/2);
+      const len=Math.min(bu.isBoss?22:17,bu.travel),radius=bu.isBoss?2.45:1.6;
+      bu.trail.visible=len>0;bu.trail.scale.set(radius,len,radius);
+    }
   }
 
   // 同步道具（含光柱 + 到期闪烁）
@@ -6581,20 +6735,19 @@ function render(dt){
     if(!pu.mesh){
       var col={star:0xffd76a,helmet:0x7ddcff,shovel:0xc9a06a,life:0x7dff9b,grenade:0xff8f6b,timer:0xb78cff}[pu.type];
       var grp=new THREE.Group();
-      var core=new THREE.Mesh(GEO.puCore,
-        new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.5,roughness:.3,metalness:.5}));
-      grp.add(core);
+      grp.add(pickupBadge(pu.type,col));
       var ring=new THREE.Mesh(GEO.puRing,
         new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.35,roughness:.4}));
       ring.rotation.x=Math.PI/2; grp.add(ring);
       var beam=new THREE.Mesh(GEO.puBeam,
         new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
-      beam.position.y=24; grp.add(beam);
-      var spr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity:.58,blending:THREE.AdditiveBlending,depthWrite:false}));
-      spr.scale.set(72,72,1); grp.add(spr);
+      beam.position.y=24; grp.userData.beam=beam;grp.add(beam);
+      var spr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity:.32,blending:THREE.AdditiveBlending,depthWrite:false}));
+      spr.scale.set(62,62,1); grp.add(spr);
       pu.mesh=grp; scene.add(grp);
     }
-    pu.mesh.position.set(pu.x+21,26+Math.sin(pu.phase*3.4)*3.2,pu.y+21);
+    pu.mesh.position.set(pu.x+PICKUP/2,26+Math.sin(pu.phase*3.4)*3.2,pu.y+PICKUP/2);
+    pu.mesh.userData.beam.position.y=31+ROAD_Y-pu.mesh.position.y;
     pu.mesh.rotation.y=game.time*1.6;
     pu.mesh.visible=(pu.life>3.5 || Math.floor(game.time*10)%2===0);
   }
@@ -6604,8 +6757,10 @@ function render(dt){
     var pt=game.particles[pi];
     if(!pt.mesh) continue;
     var al=Math.max(0,pt.life/pt.maxLife);
-    pt.mesh.position.set(pt.x,(pt.startY||20)+al*24,pt.y);
-    pt.mesh.scale.setScalar((.22+al*.78)*pt.size/5);
+    const age=pt.maxLife-pt.life;
+    const height=pt.flash?pt.startY:pt.rise?pt.startY+pt.rise*age:pt.startY+Math.sin((1-al)*Math.PI)*11;
+    pt.mesh.position.set(pt.x,height,pt.y);
+    pt.mesh.scale.setScalar(pt.flash?pt.size*al:pt.color==='smoke'?pt.size*Math.sin(al*Math.PI):(.22+al*.78)*pt.size/5);
   }
 
   // 水面 UV 流动 + 波动 + 树林微风与隐身半透明 + 基地光环与护城墙到期闪烁
@@ -6622,15 +6777,22 @@ function render(dt){
     var tg=game.tileGroups[r]&&game.tileGroups[r][c];
     if(!tg) continue;
     if(tg.userData.water){
-      tg.userData.water.position.y=4.2+Math.sin(game.time*2.2+(r+c)*.7)*1.05;
+      tg.userData.water.position.y=1+Math.sin(game.time*2.2)*.3;
     }
     if(tg.userData.canopy){
       tg.userData.canopy.rotation.z=Math.sin(game.time*1.8+r*.9+c*.6)*.045;
       var under=(p && !p.dead && r>=pMinR && r<=pMaxR && c>=pMinC && c<=pMaxC);
-      var targetOp=under?.34:1;
+      const supply=game.powerups.some(pu=>overlap(c*TILE,r*TILE,TILE,pu.x,pu.y,PICKUP));
+      const occupied=under||supply||game.enemies.some(e=>!e.dead&&overlap(c*TILE,r*TILE,TILE,e.x,e.y,tankSize(e)));
+      const targetOp=under?.2:1;
+      const leaves=tg.userData.canopy;
+      // 灌木在坦克下方压低，保留树林隐蔽判定。
+      const height=occupied?.09:1;
+      leaves.scale.y=occupied?height:leaves.scale.y+(height-leaves.scale.y)*Math.min(1,dt*8);
+      leaves.rotation.z*=leaves.scale.y;
       var mats=tg.userData.leafMats;
       for(var mi=0;mi<mats.length;mi++){
-        mats[mi].opacity+=(targetOp-mats[mi].opacity)*Math.min(1,dt*12);
+        mats[mi].depthWrite=!under; mats[mi].opacity+=(targetOp-mats[mi].opacity)*Math.min(1,dt*12);
       }
     }
     if(tg.userData.baseHalo){
@@ -6730,7 +6892,7 @@ function drawFX(){
 
   if(p && !p.dead && game.lives>0){
     var hidden=isPlayerHidden(p);
-    var pa=project(p.x+TS/2,58,p.y+TS/2);
+    var pa=project(p.x+TS/2,64,p.y+TS/2);
     ring(p.x+TS/2,p.y+TS/2,26,hidden?'#7ef7b4aa':'#9effaf',1.8);
     if(hidden) drawLabel('隐蔽',pa.x,pa.y-12*unit,'#88ffc2',12.5*unit);
     else if(view.pitch<78) drawLabel('▼',pa.x,pa.y-7*unit,'#91ffb9',13*unit);
@@ -6773,22 +6935,8 @@ function drawFX(){
   var puNames={helmet:'护盾',shovel:'加固',star:'火力',life:'生命',grenade:'轰炸',timer:'冻结'};
   for(var qi=0;qi<game.powerups.length;qi++){
     var pu=game.powerups[qi];
-    var pa2=project(pu.x+21,54,pu.y+21);
+    var pa2=project(pu.x+PICKUP/2,54,pu.y+PICKUP/2);
     drawLabel(puNames[pu.type]||'补给',pa2.x,pa2.y,pu.life<3.5?'#ff9870':'#ffe78c',13.5*unit);
-  }
-
-  // 炮弹曳光尾焰（支持任意角度矢量弹道）
-  for(var bi=0;bi<game.bullets.length;bi++){
-    var b=game.bullets[bi];
-    var bx=b.x+b.size/2, bz=b.y+b.size/2;
-    var sp=Math.hypot(b.vx,b.vy)||1;
-    var nx=b.vx/sp, nz=b.vy/sp, tailLen=b.isBoss?22:17;
-    var pa3=project(bx,19,bz), pt3=project(bx-nx*tailLen,19,bz-nz*tailLen);
-    fx.lineCap='round';
-    fx.strokeStyle=b.fromPlayer?'#ffd556':(b.isBoss?'#ff2d1a':'#ff4e36');
-    fx.lineWidth=(b.isBoss?7.5:5.2)*unit;
-    fx.beginPath(); fx.moveTo(pt3.x,pt3.y); fx.lineTo(pa3.x,pa3.y); fx.stroke();
-    fx.strokeStyle='#fffbe0'; fx.lineWidth=(b.isBoss?3.2:2.2)*unit; fx.stroke();
   }
 
   // 飘字（避开顶部 Boss 血条区域）
@@ -6864,7 +7012,7 @@ function drawRadar(){
 
   // 道具闪烁菱形
   for(var q=0;q<game.powerups.length;q++){
-    var pu=game.powerups[q], px=(pu.x+21)/W*rw, py=(pu.y+21)/H*rh;
+    var pu=game.powerups[q], px=(pu.x+PICKUP/2)/W*rw, py=(pu.y+PICKUP/2)/H*rh;
     rctx.fillStyle=Math.floor(game.time*6)%2?'#ffe678':'#fff';
     rctx.fillRect(px-3,py-3,6,6);
   }
