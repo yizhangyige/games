@@ -37,7 +37,7 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
    };
    const state=()=>page.evaluate(()=>[direction(),touchFire,game.state]);
    assert.deepEqual(await page.evaluate(()=>[game.level,game.endless]),[7,false]);
-   for(const [width,height] of [[390,844],[844,390],[320,568],[568,320],[375,667],[667,375],[768,1024],[1024,768]]){
+   for(const [width,height] of [[390,844],[844,390],[320,568],[568,320],[375,667],[667,375],[360,640],[430,932],[768,1024],[1024,768]]){
      await page.setViewportSize({width,height});
      await page.waitForTimeout(150);
      const pts=await page.evaluate(()=>{
@@ -49,6 +49,31 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
        }
        if(p.bottom+12>s.top||d.right>=p.left||d.right>=s.left)throw Error('No finger clearance');
        if(d.width<120||s.width<88||p.width<48)throw Error('Small touch target');
+       if(portrait!==(innerWidth<=600 && innerHeight>=innerWidth))throw Error('Incorrect screen mode');
+       if(portrait){
+         if(view.pitch!==77||view.yaw!==0||view.zoom!==100||camera.fov!==22)throw Error('Portrait default view');
+         if(a.width!==innerWidth||Math.abs(a.bottom-innerHeight)>1||a.height<innerHeight*.81)throw Error('Unfilled viewport');
+         const top=project(312,0,0).y,bottom=project(312,0,624).y;
+         if(top<0||bottom>height||bottom-top<height*.9)throw Error('Ground framing');
+         if(innerWidth===390 && (Math.abs(a.height-732)>1 || Math.abs(bottom-top-673)>1))throw Error('Reference framing');
+         for(const selector of ['#world','#fx','#pad']){
+           const r=document.querySelector(selector).getBoundingClientRect();
+           if(r.x!==a.x||r.y!==a.y||r.width!==a.width||r.height!==a.height)throw Error('Detached layer '+selector);
+         }
+         for(const k of [s,d,p]){
+           if(k.top-a.y<top||k.bottom-a.y>bottom)throw Error('Control outside playable ground');
+         }
+         if(getComputedStyle($('shoot').firstElementChild).backgroundColor!=='rgba(0, 0, 0, 0)'||
+            getComputedStyle($('directions'),':before').backgroundColor!=='rgba(0, 0, 0, 0)')throw Error('Opaque touch pad');
+         if(getComputedStyle($('shoot').querySelector('svg')).opacity!=='0.4')throw Error('Rest opacity');
+         if($('camera').offsetWidth||!$('miniMap').offsetWidth)throw Error('HUD layout');
+         const boss=$('bossHud'),buff=$('buff'),text=buff.textContent;
+         buff.textContent='护盾 3s 冻结 8s 加固 12s 树林隐蔽 连击 ×5';
+         boss.hidden=false;
+         if(buff.getBoundingClientRect().bottom>boss.getBoundingClientRect().top||
+           $('directions').getBoundingClientRect().top!==d.top)throw Error('Boss HUD masks buffs or moves controls');
+         boss.hidden=true;buff.textContent=text;
+       }else if(camera.fov!==30 || $('miniMap').offsetWidth)throw Error('Portrait settings leaked');
        return [...document.querySelectorAll('#directions button'),$('shoot'),$('pulse'),$('pause')].map((b,id)=>{
          const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
          if(r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight||!b.contains(document.elementFromPoint(x,y)))
@@ -59,6 +84,24 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
      const [up,left,,right,fire,emp]=pts;
      const center={x:up.x,y:left.y,id:up.id};
      const camera=await page.evaluate(()=>({...view}));
+     if(width<=600&&height>=width){
+       await page.locator('#miniMap').tap();
+       assert.ok(await page.evaluate(()=>{
+         render(1/60);
+         const m=$('fullMap').getBoundingClientRect();
+         const pixels=overviewCtx.getImageData(0,0,512,512).data;
+         return Math.abs(m.height-m.width)<1&&m.width>innerWidth*.65&&m.bottom+6<$('pulse').getBoundingClientRect().top&&
+           pixels.some((c,i)=>i%4===0&&c>120)&&$('mapToggle').getAttribute('aria-expanded')==='true';
+       }));
+       await send('touchStart',up,fire);assert.deepEqual(await state(),[0,true,'playing']);
+       await page.waitForFunction(()=>getComputedStyle($('shoot').querySelector('svg')).opacity==='0.78',null,{timeout:2000});
+       await send('touchCancel');
+       await page.locator('#fullMap').tap();
+       assert.ok(await page.locator('#fullMap').isHidden());
+       await page.locator('#mapToggle').tap();
+       assert.ok(await page.locator('#fullMap').isVisible());
+       await page.locator('#mapToggle').tap();
+     }
      await send('touchStart',up,fire);
      assert.deepEqual(await state(),[0,true,'playing']);
      // A slight diagonal drift keeps the old direction. Cross the threshold to turn.
@@ -107,6 +150,15 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
      await send('touchCancel');
      await page.getByText('继续战斗',{exact:true}).tap();
      await page.locator('#pause').tap();assert.deepEqual(await state(),[-1,false,'paused']);
+     if(width<=600&&height>=width){
+       for(const sel of ['#camera','#phoneAudio .bgm','#phoneAudio .sound','#pitch','#yaw','#zoom']){
+         assert.ok(await page.locator(sel).isVisible(),sel);
+       }
+       await page.locator('#topview').tap();
+       assert.equal(await page.evaluate(()=>view.pitch),90);
+       await page.locator('#reset').tap();
+       assert.deepEqual(await page.evaluate(()=>({...view})),camera);
+     }
      await page.getByText('继续战斗',{exact:true}).tap();
      await page.locator('#pause').tap();await page.getByText('重新开始',{exact:true}).tap();
      assert.deepEqual(await state(),[-1,false,'intro']);
@@ -141,18 +193,67 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
    await page.setViewportSize({width:390,height:844});
    await page.waitForFunction(()=>!touchFire&&controls.size===0);
    await send('touchCancel');
-   const fades=await page.evaluate(()=>{
-     changeView({pitch:90,yaw:0,zoom:100});game.shake=0;
+   assert.deepEqual(await page.evaluate(()=>({...view})),{pitch:77,yaw:0,zoom:100});
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.armorCamera).zoom),120);
+   // Test overlap in screen coordinates. With a tracking camera a given map column
+   // can be under different controls depending on the previous camera position.
+   const fades=()=>page.evaluate(()=>{
+     game.shake=0;game.shakeX=0;game.shakeZ=0;
+     render(1/60);
+     function ground(id){
+       const {x,y}=controlBounds.find(k=>k.el.id===id);
+       const ray=new THREE.Vector3(2*x/width-1,1-2*y/height,0).unproject(camera).sub(camera.position);
+       return ray.multiplyScalar((18-camera.position.y)/ray.y).add(camera.position);
+     }
+     const player=game.player,saved=[player.x,player.y];
      const faded=[];
-     for(const col of [1,6,11]){
-       game.player.x=col*48+6;game.player.y=11*48+6;
-       render(1/60);
+     for(const id of ['directions',null,'shoot']){
+       const target=id?ground(id):{x:focusX,z:312};
+       player.x=target.x-18;player.y=target.z-18;
+       fadeControls();
        faded.push([...document.querySelectorAll('#pad .nearby')].map(el=>el.id));
+     }
+     [player.x,player.y]=saved;
+     if(portrait){
+       const tank=ground('directions'),bullet=ground('pulse');
+       game.enemies.push({x:tank.x-18,y:tank.z-18});
+       game.bullets.push({x:bullet.x-2,y:bullet.z-2,size:4,height:18});
+       fadeControls();
+       if(!directions.classList.contains('nearby')||!pulseKey.classList.contains('nearby'))throw Error('Threat under control');
+       game.enemies.pop();game.bullets.pop();fadeControls();
+       if(directions.classList.contains('nearby')||pulseKey.classList.contains('nearby'))throw Error('Stuck fade');
      }
      return faded;
    });
-   assert.deepEqual(fades,[['directions'],[],['shoot']]);
-   console.log('pinch, camera interruption, rotation release and control fading ok');
+   assert.deepEqual(await fades(),[['directions'],[],['shoot']]);
+   await page.evaluate(()=>{
+     const p=game.player,initial=focusX;
+     for(let row=0;row<13;row++){
+       p.y=row*48+6;updateCamera(1/60);
+       if(focusZ!==312||Math.abs(focusX-initial)>1)throw Error('Unexpected camera drift');
+     }
+     for(const col of [0,12,6]){
+       p.x=col*48+6;
+       for(let i=0;i<60;i++){
+         updateCamera(1/60);camera.updateMatrixWorld();
+         const pos=project(p.x+18,18,p.y+18);
+         if(pos.x<15||pos.x>width-15||pos.y>height-15)throw Error('Lost player at col '+col);
+       }
+       if(col===0&&focusX>190||col===12&&focusX<430)throw Error('No horizontal follow');
+     }
+   });
+   const pair=[{id:1,x:120,y:320},{id:2,x:270,y:320}];
+   await send('touchStart',...pair);
+   await send('touchMove',pair[0],{...pair[1],x:300});await send('touchEnd');
+   assert.equal(await page.evaluate(()=>view.zoom),120);
+   await page.locator('#pause').tap();await page.locator('#reset').tap();
+   await page.setViewportSize({width:768,height:1024});
+   await page.waitForFunction(()=>!portrait&&$('camera').closest('aside'));
+   assert.equal(await page.evaluate(()=>view.zoom),120);
+   await page.getByText('继续战斗',{exact:true}).tap();
+   await page.evaluate(()=>changeView({pitch:90,yaw:0,zoom:100}));
+   assert.deepEqual(await fades(),[['directions'],[],['shoot']]);
+   console.log('projection, tracking, live map, camera isolation, rotation, pinch and control fading ok');
  }
  if(mode==='stress'){
    console.log(await page.evaluate(()=>{

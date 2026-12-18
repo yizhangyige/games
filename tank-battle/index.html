@@ -245,6 +245,108 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
 @media(min-aspect-ratio:5/4){
   #pad{--floor:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px)}
 }
+
+/* 触屏手机竖向战斗。状态栏以外整块区域都是同一个实时战场。 */
+#miniMap,#mapToggle,#phoneSettings,.shortLabel{display:none}
+.portraitPlay #game{
+  --hud:clamp(94px,min(28.72vw,16.8dvh),124px);
+  --top:calc(var(--hud) + env(safe-area-inset-top,0px));
+  height:100dvh;padding-bottom:max(0px,env(safe-area-inset-bottom,0px) - 14px);
+  justify-content:start;align-items:stretch}
+.portraitPlay #arena{width:100%;height:auto;flex:1;min-height:0;order:1;cursor:default;
+  --anchorY:clamp(89px,19.4%,176px)}
+.portraitPlay aside{
+  display:grid;flex:none;width:100%;height:var(--top);max-height:none;overflow:visible;
+  padding:env(safe-area-inset-top,0px) 3vw 0;gap:0 clamp(6px,2.4vw,16px);
+  grid-template-columns:min(23vw,var(--hud) - 14px) minmax(0,1fr) minmax(0,1.08fr) clamp(44px,12vw,56px);
+  grid-template-rows:38% 28% 28%;align-content:center;align-items:center;
+  background:linear-gradient(120deg,#192333,#121725);box-shadow:inset 0 -1px #f2b75780}
+.portraitPlay header,.portraitPlay #stats,.portraitPlay #tools{display:contents}
+.portraitPlay #tools>.icon:not(#pause),.portraitPlay #radarBox,.portraitPlay #diffBadge,
+.portraitPlay #stats>div:last-child,.portraitPlay .longLabel{display:none}
+.portraitPlay .shortLabel{display:inline}
+.portraitPlay #miniMap{display:block;grid-column:1;grid-row:1/4;padding:0;border-radius:5px;
+  overflow:hidden;aspect-ratio:1;width:100%;box-shadow:0 0 0 1px #64758a}
+#miniMap canvas{display:block;width:100%;height:100%;pointer-events:none}
+.portraitPlay #stageWrap{grid-column:2/4;grid-row:1;align-self:stretch;justify-content:center;
+  border-bottom:1px solid #9eaac13d;font-size:clamp(12px,3.88vw,18px);white-space:nowrap}
+.portraitPlay #stats>div{color:#b8c4d6;font-size:clamp(11px,3.42vw,16px);white-space:nowrap;gap:2px}
+.portraitPlay #stats b,.portraitPlay #stats #score{font-size:clamp(12px,3.8vw,18px)}
+.portraitPlay #stats>div:first-child{grid-column:3;grid-row:1;justify-self:end;font-size:0}
+.portraitPlay #stats #score{color:#e1e7ed}
+.portraitPlay #stats>div:nth-child(2){grid-area:2/2}
+.portraitPlay #stats>div:nth-child(3){grid-area:2/3}
+.portraitPlay #stats>div:nth-child(4){grid-area:3/2}
+.portraitPlay #stats>div:nth-child(5){grid-area:3/3}
+.portraitPlay #tools #pause,.portraitPlay #mapToggle{display:flex;grid-column:4;grid-row:1/4;
+  width:100%;height:49%;align-self:start;border:0;box-shadow:none;background:none;font-size:16px}
+.portraitPlay #mapToggle{align-self:end;border:1px solid #72849d85;border-radius:8px;
+  background:#222d42;font-size:clamp(13px,3.55vw,16px);padding:0}
+.portraitPlay #mapToggle[aria-expanded=true]{color:#ffdb82;border-color:#ffe499}
+.portraitPlay #buff{position:absolute;top:calc(var(--top) + 3px);z-index:3;align-self:auto;left:50%;
+  transform:translateX(-50%);padding:2px 8px;background:#101422ca;border-radius:5px;
+  white-space:nowrap;pointer-events:none;font-size:clamp(10px,3vw,14px)}
+.portraitPlay #buff:empty{display:none}
+/* Boss 血条占用上沿时，把计时信息放进状态栏，不改变战场和触区的尺寸。 */
+.portraitPlay #arena:has(#bossHud:not([hidden])) + aside:has(#buff:not(:empty)){
+  grid-template-rows:30% 23% 23% 22%}
+.portraitPlay #arena:has(#bossHud:not([hidden])) + aside :is(#miniMap,#tools #pause,#mapToggle){grid-row:1/-1}
+.portraitPlay #arena:has(#bossHud:not([hidden])) + aside #buff{
+  position:static;grid-area:4/2/5/4;align-self:center;transform:none;white-space:normal;
+  padding:0;min-height:0;line-height:1.08;background:none;text-align:center;font-size:clamp(10px,2.62vw,13px)}
+.portraitPlay #bossHud{display:flex;align-items:center;gap:8px;top:1px;width:98%;padding:3px 6px;
+  border-width:1px;border-radius:5px;box-shadow:none}
+.portraitPlay #bossHud .boss-head{display:contents}
+.portraitPlay #bossHud span,.portraitPlay #bossHud b{font-size:11px;letter-spacing:0}
+.portraitPlay #bossTrack{flex:1;height:8px}
+.portraitPlay #alertBanner{top:auto;bottom:3px;white-space:nowrap;padding:2px 9px;font-size:11px;border-width:1px}
+.portraitPlay #fullMap{position:absolute;z-index:5;top:6px;left:50%;transform:translateX(-50%);
+  padding:0;height:min(96vw,53%,100% - var(--anchorY) - 134px);aspect-ratio:1;overflow:hidden;
+  border-radius:8px;background:#141e2f;box-shadow:0 0 0 2px #e0bd74,0 6px 24px #060819b0}
+#fullMap canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.portraitPlay #panel{max-height:calc(94dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+.portraitPlay #panel.paused #phoneSettings{display:block;margin-top:18px;padding-top:10px;border-top:1px solid #ffffff30}
+#phoneAudio{display:flex;gap:12px;justify-content:center;margin:0 0 10px}
+#phoneAudio button{width:44px;height:44px}
+#phoneSettings #camera{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:9px}
+#phoneSettings #camera .views button{min-height:40px}
+#phoneSettings label{width:100%;font-size:14px;min-height:34px}
+#phoneSettings output{display:inline}
+#phoneSettings input{width:60%;height:30px}
+@media(max-height:700px){
+  .portraitPlay #panel.paused{padding:12px 14px}
+  .portraitPlay #panel.paused small{display:none}
+  .portraitPlay #panel.paused h1{font-size:21px;margin:0}
+  .portraitPlay #panel.paused .desc{font-size:12px;line-height:1.5;margin:4px 0}
+  .portraitPlay #panel.paused .action{margin-top:8px;font-size:15px;min-height:40px}
+  .portraitPlay #panel.paused #phoneSettings{padding-top:6px;margin-top:10px}
+  #phoneSettings #camera{padding:0;gap:3px}
+  #phoneAudio{margin:0 0 6px}
+}
+
+/* 命中圆不随显隐改变。圆内无底色，接近物体时图标和轮廓一起淡出。 */
+.portraitPlay #pad>*{--ink:.4;--litInk:.78;--anchor:var(--anchorY)}
+.portraitPlay #pad>.nearby{--ink:.10;--litInk:.12}
+.portraitPlay #pad #shoot{width:clamp(88px,25.4cqw,102px);color:#ffe39c}
+.portraitPlay #pad #pulse{width:clamp(52px,14.2cqw,56px);bottom:calc(var(--anchor) + 92px);color:#c2f4ff}
+.portraitPlay #directions:before,.portraitPlay #directions:after,.portraitPlay #pad .face,
+.portraitPlay #pad .active .face,.portraitPlay #pad #pulse:after,.portraitPlay #pad #directions button{
+  background:none;box-shadow:none;animation:none;transition:opacity .12s;opacity:var(--ink);
+  filter:drop-shadow(0 1px 1px #050917)}
+.portraitPlay #directions:before{inset:9%;border:1.8px solid currentColor}
+.portraitPlay #directions:after{border-color:currentColor}
+.portraitPlay #pad #directions .active{opacity:var(--litInk);color:#fff2b1}
+.portraitPlay #directions button svg{fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;
+  stroke-linejoin:round;width:23px;height:21px;filter:none}
+.portraitPlay #pad .face,.portraitPlay #pad .active .face{opacity:1;transform:none;text-shadow:none;font-size:0;gap:0}
+.portraitPlay #pad .face:before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid;
+  opacity:var(--ink);transition:opacity .12s}
+.portraitPlay #pad .face svg,.portraitPlay #pad .face b{opacity:var(--ink);filter:none;transition:opacity .09s}
+.portraitPlay #pad .active .face svg{opacity:var(--litInk)}
+.portraitPlay #shoot svg{width:34px;height:34px;stroke-width:2}
+.portraitPlay #pulse:not(.cooling) b{display:none}
+.portraitPlay #pulse svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;width:24px;height:24px}
+.portraitPlay #pad #pulse.cooling:after{background:conic-gradient(#8aeaff var(--charge),transparent 0)}
 </style></head>
 <body>
 <div id="cover"></div><canvas id="embers"></canvas>
@@ -287,6 +389,7 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
 <main id="arena">
   <canvas id="world"></canvas>
   <canvas id="fx"></canvas>
+  <button id="fullMap" hidden aria-label="收起战场全图"><canvas width="512" height="512"></canvas></button>
   <div id="bossHud" hidden>
     <div class="boss-head"><span id="bossName">赤焰领主 · BOSS</span><b id="bossHpText">20 / 20</b></div>
     <div id="bossTrack"><div id="bossFill"></div></div>
@@ -304,6 +407,7 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
   </div>
 </main>
 <aside>
+<button id="miniMap" aria-controls="fullMap" aria-expanded="false" aria-label="切换战场全图"><canvas width="208" height="208"></canvas></button>
 <header>
   <div id="stageWrap">
     <strong id="stage"></strong>
@@ -315,11 +419,12 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
     <button class="icon sound"></button>
     <button class="icon full"></button>
     <button class="icon" title="暂停 (P)" aria-label="暂停" id="pause"><i data-i="pause"></i></button>
+    <button id="mapToggle" aria-controls="fullMap" aria-expanded="false">全图</button>
   </div>
 </header>
 <div id="stats">
   <div>得分 <b id="score"></b></div>
-  <div>剩余敌军 <b id="enemy"></b></div>
+  <div><span class="longLabel">剩余敌军</span><span class="shortLabel">敌军</span> <b id="enemy"></b></div>
   <div>生命 <b id="lives"></b></div>
   <div>基地 <b id="base"></b></div>
   <div>火力 <b id="power"></b></div>
@@ -345,7 +450,12 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
 <footer>拖动旋转 · 滚轮缩放 · V 切视角 · R 复位<br>WASD 移动 · 空格开火 · Shift 脉冲 · B 音乐</footer>
 </aside>
 </div>
-<div id="veil" hidden><section id="panel" role="dialog" aria-modal="true"></section></div>
+<div id="veil" hidden><section id="panel" role="dialog" aria-modal="true">
+  <div id="panelBody"></div>
+  <div id="phoneSettings">
+    <div id="phoneAudio"><button class="icon bgm"></button><button class="icon sound"></button><button class="icon full"></button></div>
+  </div>
+</section></div>
 
 <script>/*
 The MIT License
@@ -4790,6 +4900,9 @@ function getThemeGroundTex(themeKey){
 }
 
 const view={pitch:62,yaw:0,zoom:100},rad=Math.PI/180,clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+const phoneQuery=matchMedia('(any-pointer:coarse) and (orientation:portrait) and (max-width:600px)');
+const phoneDefault={pitch:77,yaw:0,zoom:100};
+let portrait=false,portraitUnit=1;
 let width=1,height=1,focusX=312,focusZ=312,dirty=true;
 var COARSE=matchMedia('(pointer:coarse)').matches,qLevel=COARSE?1:0,QSCALE=[1,.8,.62],QNAME=['高画质','中画质','低画质(省电)'],autoQ=true,fpsAcc=0,fpsN=0,badWin=0,lastHud=0,lastRadar=0;
 function toast(msg){var d=document.getElementById('qToast');if(!d){d=document.createElement('div');d.id='qToast';d.style.cssText='position:fixed;left:50%;top:9vh;transform:translateX(-50%);z-index:30;padding:8px 18px;border-radius:6px;background:#101425e6;border:1px solid #ffd46a80;color:#ffcd59;font:700 15px sans-serif;pointer-events:none;transition:opacity .4s';document.body.appendChild(d);}d.textContent=msg;d.style.opacity=1;clearTimeout(d._t);d._t=setTimeout(function(){d.style.opacity=0},1800);}
@@ -4991,27 +5104,63 @@ function applyTheme(themeKey){
   });
 }
 
+// 按地面纵深取景。默认保留 13 行，水平留出缓冲区，转向和轻移不带动镜头。
+function portraitDistance(dt,el,az){
+  const sin=Math.sin(el),cos=Math.cos(el),scale=Math.tan(11*rad);
+  let d=0;
+  for(const z of [-320,320])for(const y of [-16,54]){
+    d=Math.max(d,y*sin+z*cos+Math.abs((y+37)*cos-z*sin)/scale);
+  }
+  d*=100/view.zoom;
+  portraitUnit=height/(2*scale*d);
+  const p=game.player,dx=p.x+TS/2-312,dz=p.y+TS/2-312;
+  const a=Math.cos(az),b=Math.sin(az),reach=312*(Math.abs(a)+Math.abs(b));
+  const halfWidth=Math.max(42,(d-54*sin-320*cos)*scale*camera.aspect);
+  const halfDepth=320*100/view.zoom;
+  function track(current,player,half,slack){
+    const limit=Math.max(0,reach-half);
+    const target=clamp(clamp(current,player-slack,player+slack),-limit,limit);
+    const next=current+(target-current)*(1-Math.exp(-12*dt));
+    // 复活、转屏或快速放大时保证玩家仍在视野内。
+    const margin=Math.max(0,half-36);
+    return clamp(clamp(next,player-margin,player+margin),-limit,limit);
+  }
+  const x=focusX-312,z=focusZ-312;
+  const across=track(x*a-z*b,dx*a-dz*b,halfWidth,halfWidth*.29);
+  const along=track(x*b+z*a,dx*b+dz*a,halfDepth,halfDepth*.24);
+  focusX=312+across*a+along*b;
+  focusZ=312-across*b+along*a;
+  return d;
+}
+
 function updateCamera(dt){
   dt=dt||1/60;
   const el=view.pitch*rad,az=view.yaw*rad;
   const dir=new THREE.Vector3(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el));
   const right=new THREE.Vector3(Math.cos(az),0,-Math.sin(az));
   const up=new THREE.Vector3().crossVectors(dir,right);
-  let distance=0,scale=Math.tan(15*rad);
-  for(let x of [-367,367])for(let z of [-367,367])for(let y of [-16,54]){
-    let corner=new THREE.Vector3(x,y,z).addScaledVector(up,37*Math.cos(el));
-    distance=Math.max(distance,corner.dot(dir)+Math.max(Math.abs(corner.dot(right))/camera.aspect,Math.abs(corner.dot(up)))/scale);
+  const fov=portrait?22:30;
+  if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+  let distance=0;
+  if(portrait){
+    distance=portraitDistance(dt,el,az);
+  }else{
+    for(let x of [-367,367])for(let z of [-367,367])for(let y of [-16,54]){
+      let corner=new THREE.Vector3(x,y,z).addScaledVector(up,37*Math.cos(el));
+      distance=Math.max(distance,corner.dot(dir)+Math.max(Math.abs(corner.dot(right))/camera.aspect,Math.abs(corner.dot(up)))/Math.tan(15*rad));
+    }
+    distance*=100/view.zoom;
+    let player=game.player,follow=clamp((view.zoom-100)/78,0,.9);
+    let tx=312+follow*(player.x+TS/2-312), tz=312+follow*(player.y+TS/2-312);
+    let alpha=follow?(1-Math.exp(-8.5*dt)):1;
+    focusX+=(tx-focusX)*alpha; focusZ+=(tz-focusZ)*alpha;
   }
-  let player=game.player,follow=clamp((view.zoom-100)/78,0,.9);
-  let tx=312+follow*(player.x+TS/2-312), tz=312+follow*(player.y+TS/2-312);
-  let alpha=follow?(1-Math.exp(-8.5*dt)):1;
-  focusX+=(tx-focusX)*alpha; focusZ+=(tz-focusZ)*alpha;
   let sx=game.state==='playing'?(Math.random()-.5)*game.shake+(game.shakeX||0):0;
   let sz=game.state==='playing'?(Math.random()-.5)*game.shake+(game.shakeZ||0):0;
   let target=new THREE.Vector3(focusX+sx,14,focusZ+sz);
   target.addScaledVector(up,-37*Math.cos(el));
   camera.up.copy(up);
-  camera.position.copy(target).addScaledVector(dir,distance*100/view.zoom);
+  camera.position.copy(target).addScaledVector(dir,distance);
   camera.lookAt(target);
 }
 
@@ -5692,7 +5841,7 @@ function loadLevel(idx){
   game.player=makeTank(4*TILE+OFF,12*TILE+OFF,0,'player',true);
   game.player.level=game.fireLevel;
   game.player.speed+=game.motor;
-  focusX=312; focusZ=312;
+  focusX=portrait?264:312; focusZ=312;
 
   for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++) rebuildTile(r,c);
   updateModsStrip();
@@ -6869,10 +7018,12 @@ function render(dt){
   if(flashLight.intensity>.05) flashLight.intensity*=Math.pow(.04,dt);
   else flashLight.intensity=0;
 
+  const now=performance.now(),refreshMap=now-lastRadar>66;
+  if(refreshMap && portrait && !$('fullMap').hidden)drawOverview();
   renderer.render(scene,camera);
   drawFX();
   fadeControls();
-  var _n=performance.now(); if(_n-lastRadar>66){ lastRadar=_n; drawRadar(); }
+  if(refreshMap){lastRadar=now;drawRadar()}
 }
 
 /* ---- 等比无拉伸 2D 叠层特效 ---- */
@@ -6893,11 +7044,19 @@ function drawHPBar(x,y,w,h,ratio,color){
   fx.fillStyle='#0d111b'; fx.fillRect(x-w/2-1,y-h/2-1,w+2,h+2);
   fx.fillStyle=color||'#ffc657'; fx.fillRect(x-w/2,y-h/2,w*clamp(ratio,0,1),h);
 }
+function edgeMarker(pos,color){
+  if(!portrait || (pos.x>=0&&pos.x<=width&&pos.y>=0&&pos.y<=height))return;
+  const dx=pos.x-width/2,dy=pos.y-height/2;
+  const t=Math.min((width/2-9)/Math.abs(dx),(height/2-12)/Math.abs(dy));
+  fx.save();fx.translate(width/2+dx*t,height/2+dy*t);fx.rotate(Math.atan2(dy,dx));
+  fx.beginPath();fx.moveTo(6,0);fx.lineTo(-5,-7);fx.lineTo(-5,7);fx.closePath();
+  fx.lineWidth=2;fx.strokeStyle='#1a1721';fx.stroke();fx.fillStyle=color;fx.fill();fx.restore();
+}
 function drawFX(){
   var scale=fxCanvas.width/Math.max(1,width);
   fx.setTransform(scale,0,0,scale,0,0);
   fx.clearRect(0,0,width,height);
-  var unit=Math.min(width,height)/624;
+  var unit=portrait?clamp(portraitUnit,.86,1.12):Math.min(width,height)/624;
 
   // 受击红边
   if(game.damage>0){
@@ -6927,12 +7086,16 @@ function drawFX(){
     var pa=project(p.x+TS/2,64,p.y+TS/2);
     ring(p.x+TS/2,p.y+TS/2,26,hidden?'#7ef7b4aa':'#9effaf',1.8);
     if(hidden) drawLabel('隐蔽',pa.x,pa.y-12*unit,'#88ffc2',12.5*unit);
-    else if(view.pitch<78) drawLabel('▼',pa.x,pa.y-7*unit,'#91ffb9',13*unit);
+    else if(view.pitch<78){
+      const y=portrait?project(p.x+TS/2,18,p.y+TS/2).y-36*portraitUnit:pa.y-7*unit;
+      drawLabel('▼',pa.x,Math.max(10,y),'#91ffb9',13*unit);
+    }
   }
 
   // 基地标志 + 受损血条 + 屏幕外遇袭方向指示
   if(game.baseAlive){
     var h=project(312,44,600);
+    edgeMarker(h,'#ffda63');
     drawLabel('★',h.x,h.y,game.baseHP<3?'#ff9166':'#ffec8b',17*unit);
     if(game.baseHP<3){
       drawHPBar(h.x,h.y-16*unit,34*unit,5.5*unit,game.baseHP/3,game.baseHP===1?'#ff4e3a':'#ffae42');
@@ -6949,6 +7112,7 @@ function drawFX(){
     if(e.dead) continue;
     var sz=tankSize(e);
     var a=project(e.x+sz/2,e.isBoss?62:42,e.y+sz/2);
+    edgeMarker(a,e.isBoss?'#ff3322':'#ff7756');
     if(view.pitch>70) a.y-=12*unit;
     if(e.maxHp>1 && !e.isBoss){
       drawHPBar(a.x,a.y-4*unit,26*unit,4.8*unit,e.hp/e.maxHp,e.type==='elite'?'#ffdf6b':'#ffc657');
@@ -7014,8 +7178,51 @@ function drawFX(){
 }
 
 /* ---- 战术雷达小地图 ---- */
+const miniCtx=$('miniMap').querySelector('canvas').getContext('2d');
+const overviewCtx=$('fullMap').querySelector('canvas').getContext('2d');
+let overviewCamera;
+// 反投影到地面，用同一组视野边界标识小地图和全图，可适应旋转、俯仰和缩放。
+function markView(ctx,extent){
+  const size=ctx.canvas.width,scale=size/extent;
+  ctx.save();ctx.translate(size/2,size/2);
+  const bounds=new Path2D();
+  for(const [x,y] of [[-1,1],[1,1],[1,-1],[-1,-1]]){
+    const v=new THREE.Vector3(x,y,0).unproject(camera).sub(camera.position);
+    v.multiplyScalar(-camera.position.y/v.y).add(camera.position);
+    bounds.lineTo((v.x-312)*scale,(v.z-312)*scale);
+  }
+  bounds.closePath();
+  const outside=new Path2D();
+  outside.rect(-size/2,-size/2,size,size);outside.addPath(bounds);
+  ctx.fillStyle='#07101f61';ctx.fill(outside,'evenodd');
+  ctx.lineWidth=2;ctx.strokeStyle='#e2f7ffbb';ctx.stroke(bounds);
+  ctx.restore();
+}
+function drawOverview(){
+  // 仅展开时渲染第二视角，复用同一场景、纹理和 WebGL 上下文。
+  if(!overviewCamera){
+    overviewCamera=new THREE.OrthographicCamera(-350,350,350,-350,2,2000);
+    overviewCamera.position.set(312,1000,312);overviewCamera.up.set(0,0,-1);
+    overviewCamera.lookAt(312,0,312);
+  }
+  const ctx=overviewCtx,size=ctx.canvas.width,ratio=renderer.getPixelRatio();
+  const side=Math.min(width,height,Math.floor(size/ratio)),pixels=Math.floor(side*ratio);
+  renderer.setViewport(0,0,side,side);
+  renderer.render(scene,overviewCamera);
+  ctx.drawImage(canvas,0,canvas.height-pixels,pixels,pixels,0,0,size,size);
+  renderer.setViewport(0,0,width,height);
+  camera.updateMatrixWorld();
+  markView(ctx,700);
+  const p=game.player;
+  ctx.strokeStyle='#8fffb8';ctx.lineWidth=2;ctx.beginPath();
+  ctx.arc((p.x+TS/2+38)*size/700,(p.y+TS/2+38)*size/700,20,0,Math.PI*2);ctx.stroke();
+  if(game.baseAlive){
+    ctx.fillStyle='#ffe373';ctx.font='bold 18px sans-serif';ctx.textAlign='center';
+    ctx.fillText('★',size/2,638*size/700+6);
+  }
+}
 function drawRadar(){
-  if(!rctx || !radarOn || $('radarBox').hidden || $('radarBox').offsetParent===null) return;
+  if(!rctx || (!portrait && (!radarOn || $('radarBox').hidden || $('radarBox').offsetParent===null))) return;
   var rw=radarCanvas.width, rh=radarCanvas.height, cell=rw/COLS;
   rctx.fillStyle='#0c111e'; rctx.fillRect(0,0,rw,rh);
 
@@ -7076,6 +7283,10 @@ function drawRadar(){
   var sy=(game.time*42)%rh;
   rctx.fillStyle='rgba(120,255,190,.09)';
   rctx.fillRect(0,sy,rw,3);
+  if(portrait){
+    miniCtx.drawImage(radarCanvas,0,0,miniCtx.canvas.width,miniCtx.canvas.height);
+    markView(miniCtx,624);
+  }
 }
 
 /* ===================== 输入、HUD、改装池与战报 ===================== */
@@ -7092,6 +7303,7 @@ function direction(){
 function release(){
   held.clear();
   resetPointers();
+  if(!$('fullMap').hidden)setOverview(false);
 }
 function write(id,v){ var el=$(id); if(el && el.textContent!==String(v)) el.textContent=v; }
 
@@ -7112,7 +7324,7 @@ function updateHUD(){
   write('stage',(game.endless?'∞ '+game.round:String(game.level+1).padStart(2,'0'))+' '+LEVELS[game.level].name);
   write('diffBadge',(DIFFS[difficulty]||DIFFS.normal).name+'模式 · '+(THEMES[LEVELS[game.level].theme]||THEMES.sunset).name);
   write('score',String(game.score).padStart(6,'0'));
-  write('lives','× '+game.lives+(game.armorPlate>0?' (+'+game.armorPlate+'盾)':''));
+  write('lives','× '+game.lives+(game.armorPlate>0?(portrait?' +'+game.armorPlate:' (+'+game.armorPlate+'盾)'):''));
   write('base',game.baseHP+'/3');
   $('base').classList.toggle('danger',game.baseHP<=1);
   write('power','LV.'+(p.level+1));
@@ -7151,7 +7363,8 @@ function save(){
 
 function dialog(state,subtitle,title,body,options){
   game.state=state; release(); $('veil').hidden=false; modActions=[];
-  let box=$('panel');
+  $('panel').classList.toggle('paused',state==='paused');
+  let box=$('panelBody');
   box.innerHTML='<small>'+subtitle+'</small><h1>'+title+'</h1><div class="desc">'+body+'</div>';
   options.forEach(([label,fn,cls],i)=>{
     let b=document.createElement('button');
@@ -7161,7 +7374,7 @@ function dialog(state,subtitle,title,body,options){
     box.append(b);
     if(state==='mod') modActions.push(()=>b.click());
   });
-  box.scrollTop=0;
+  $('panel').scrollTop=0;
 }
 
 function showGame(visible){
@@ -7176,7 +7389,9 @@ function menu(){
 
 function choose(){
   game.state='levels'; release(); $('veil').hidden=false; modActions=[];
-  var box=$('panel');
+  $('panel').classList.remove('paused');
+  var box=$('panelBody');
+  $('panel').scrollTop=0;
   box.innerHTML='<small>CAMPAIGN · 8 STAGES</small><h1>选择起始关卡</h1><div class="desc">当前难度：<b>'+(DIFFS[difficulty].name)+'</b> · 守住鹰旗基地，击溃敌军与终极领主！</div><div class="lv-grid" id="lvGrid"></div>';
   var grid=$('lvGrid');
   LEVELS.forEach(function(l,i){
@@ -7190,11 +7405,12 @@ function choose(){
   var back=document.createElement('button');
   back.className='action steel'; back.textContent='返回主菜单';
   back.onclick=function(){ Sound.init(); menu(); };
-  box.append(back); box.scrollTop=0;
+  box.append(back);
 }
 
 function help(){
   dialog('help','FIELD MANUAL','操作与战术指南',
+  (portrait?'<div class="tips"><b>竖屏视野</b>　左右移动时镜头会跟随战车。红色箭头提示屏外敌军，金色箭头指向基地。点左上角雷达或「全图」查看战场，再点收起。暂停后可调视角、声音和全屏。</div><br>':'')+
   (padEnabled.matches?'<div class="tips"><b>触屏</b>　左手按住方向盘移动，滑动换向，回中或松手停止输入。右手按住开火可连射。脉冲在按钮内松手释放，滑出取消。松开操作键后可在战场空白处双指缩放。</div><br>':'')+
   '<div class="tips"><b>战役与无尽</b>　共 <b>8 大主题关卡</b>（第 8 关及无尽每 5 波触发巨型 <b>Boss 战</b>）。可选新兵/标准/精英难度。<br><br><b>驾驶与战斗</b>　<b>WASD / 方向键</b> 移动，<b>空格 / J</b> 连射，<b>Shift</b> 释放 EMP 脉冲清除近身敌弹并眩晕敌军。<b>1 / 2 / 3</b> 可快选改装卡片。<br><br><b>地形与策略</b>　<b>砖墙</b>可两击摧毁（LV.3+ 一击粉碎），<b>满级 LV.4 主炮</b>可破钢墙；<b>冰面</b>带惯性漂移加速；躲入<b>树林</b>可隐蔽伏击；金星敌车掉落补给。<br><br><b>视角与工具</b>　拖动旋转、滚轮缩放，<b>V</b> 切换俯视/斜视/近景，<b>R</b> 复位，<b>N</b> 雷达开关，<b>B</b> 背景音乐，<b>M</b> 静音，<b>P/Esc</b> 暂停。</div>',
   [['返回主菜单',menu]]);
@@ -7278,7 +7494,7 @@ function togglePause(){
   game.prev=game.state; save();
   var rem=Math.max(0,game.cfg.total-game.destroyed)+(game.hasBoss&&!game.bossDefeated?1:0);
   dialog('paused','PAUSED','战斗暂停',
-    '守住鹰旗基地，消灭剩余 '+rem+' 个敌方目标。<br>空格开火 · Shift 脉冲 · V 切视角 · N 雷达 · B 音乐',
+    '守住鹰旗基地，消灭剩余 '+rem+' 个敌方目标。<br><span class="longLabel">空格开火 · Shift 脉冲 · V 切视角 · N 雷达 · B 音乐</span><span class="shortLabel">左手滑动换向，右手按住连射，点闪电释放脉冲</span>',
     [['继续战斗',togglePause],['重新开始',restart],['返回主菜单',menu]]);
 }
 
@@ -7344,7 +7560,6 @@ try{
   Sound.on=localStorage.armorSound!=='off';
   Sound.bgmOn=localStorage.tankBgm!=='off';
   radarOn=localStorage.tankRadar!=='off';
-  Object.assign(view,JSON.parse(localStorage.armorCamera||'{}'));
 }catch{}
 $('radarBox').hidden=!radarOn;
 syncDiffUI();
@@ -7354,6 +7569,35 @@ $('endless').onclick=()=>newGame(0,true);
 $('help').onclick=help;
 $('pause').onclick=togglePause;
 document.onfullscreenchange=tools;
+
+function cameraKey(){return portrait?'armorCameraPortrait':'armorCamera'}
+function setOverview(open){
+  $('fullMap').hidden=!open;
+  for(const id of ['miniMap','mapToggle'])$(id).setAttribute('aria-expanded',String(open));
+  write('mapToggle',open?'收起':'全图');
+  lastRadar=-Infinity;
+  dirty=true;
+}
+for(const id of ['miniMap','mapToggle','fullMap'])$(id).onclick=()=>{
+  if(portrait){cancelCamera();setOverview($('fullMap').hidden)}
+};
+function setScreenMode(){
+  resetPointers();setOverview(false);
+  portrait=phoneQuery.matches;
+  document.documentElement.classList.toggle('portraitPlay',portrait);
+  // 沿用原设置控件及事件，独立保存竖屏视角。
+  if(portrait)$('phoneSettings').append($('camera'));
+  else document.querySelector('#game footer').before($('camera'));
+  for(const path of directions.querySelectorAll('path')){
+    path.setAttribute('d',portrait?'M3 12 10 4 17 12':'M10 0 20 16 10 12 0 16Z');
+  }
+  Object.assign(view,portrait?phoneDefault:{pitch:62,yaw:0,zoom:100});
+  try{Object.assign(view,JSON.parse(localStorage.getItem(cameraKey())||'{}'))}catch{}
+  focusX=portrait?264:312;
+  focusZ=312;
+  changeView();fit();
+}
+phoneQuery.addEventListener('change',setScreenMode);
 
 function changeView(part={}){
   Object.assign(view,part);
@@ -7366,14 +7610,14 @@ function changeView(part={}){
   $('topview').classList.toggle('active',view.pitch>=86);
   $('tiltview').classList.toggle('active',view.pitch<86 && view.zoom<135);
   $('chaseview').classList.toggle('active',view.pitch<86 && view.zoom>=135);
-  try{ localStorage.armorCamera=JSON.stringify(view); }catch{}
+  try{ localStorage.setItem(cameraKey(),JSON.stringify(view)); }catch{}
   dirty=true;
 }
 for(let k of ['pitch','yaw','zoom']) $(k).oninput=e=>changeView({[k]:+e.target.value});
 $('topview').onclick=()=>{ viewPresetIdx=0; changeView(VIEW_PRESETS[0]); };
 $('tiltview').onclick=()=>{ viewPresetIdx=1; changeView(VIEW_PRESETS[1]); };
 $('chaseview').onclick=()=>{ viewPresetIdx=2; changeView(VIEW_PRESETS[2]); };
-$('reset').onclick=()=>{ viewPresetIdx=1; changeView({pitch:62,yaw:0,zoom:100}); };
+$('reset').onclick=()=>{ viewPresetIdx=1; changeView(portrait?phoneDefault:{pitch:62,yaw:0,zoom:100}); };
 function cycleView(){
   viewPresetIdx=(viewPresetIdx+1)%VIEW_PRESETS.length;
   changeView(VIEW_PRESETS[viewPresetIdx]);
@@ -7394,6 +7638,26 @@ function measureControls(){
 }
 function fadeControls(){
   if(!controlBounds.length||!game.player)return;
+  if(portrait){
+    // 形状不随透明度改变。每个目标只投影一次，避免逐帧读取 DOM 尺寸。
+    for(const key of controlBounds)key.covered=false;
+    function cover(x,y,z,r){
+      const pos=project(x,y,z);
+      for(const key of controlBounds){
+        if(!key.covered && Math.hypot(pos.x-key.x,pos.y-key.y)<key.radius+r*portraitUnit+5)key.covered=true;
+      }
+    }
+    const p=game.player;
+    cover(p.x+TS/2,18,p.y+TS/2,26);
+    if(game.baseAlive)cover(312,22,600,24);
+    for(const e of game.enemies)if(!e.dead){
+      const r=tankSize(e)/2;
+      cover(e.x+r,18,e.y+r,r+6);
+    }
+    for(const b of game.bullets)cover(b.x+b.size/2,b.height,b.y+b.size/2,12);
+    for(const key of controlBounds)key.el.classList.toggle('nearby',key.covered);
+    return;
+  }
   const p=game.player,player=project(p.x+TS/2,18,p.y+TS/2),hq=project(312,22,600);
   const margin=18*Math.min(width,height)/624*view.zoom/100;
   for(const {el,x,y,radius} of controlBounds){
@@ -7422,7 +7686,7 @@ function anchor(){
   drag={...view,x:a[0]?.x,y:a[0]?.y,span:a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0};
 }
 arena.onpointerdown=e=>{
-  if(pad.contains(e.target)||controls.size||fingers.size>=2)return;
+  if(pad.contains(e.target)||$('fullMap').contains(e.target)||controls.size||fingers.size>=2)return;
   if(fingers.size && (e.pointerType!=='touch'||fingers.values().next().value.pointerType!=='touch'))return;
   arena.setPointerCapture(e.pointerId); fingers.set(e.pointerId,e); anchor();
 };
@@ -7599,6 +7863,6 @@ function buzz(p){ try{ navigator.vibrate&&navigator.vibrate(p); }catch(e){} }
 addEventListener('pointerdown',()=>{ try{ if(Sound.ctx&&Sound.ctx.state==='suspended') Sound.ctx.resume(); }catch(e){} },{passive:true});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('contextmenu',e=>{ if(COARSE) e.preventDefault(); });
-tools(); changeView(); menu(); requestAnimationFrame(loop);
+tools(); setScreenMode(); menu(); requestAnimationFrame(loop);
 
 </script></body></html>
