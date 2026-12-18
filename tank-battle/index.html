@@ -306,13 +306,23 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
 #fullMap canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .portraitPlay #panel{max-height:calc(94dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 .portraitPlay #panel.paused #phoneSettings{display:block;margin-top:18px;padding-top:10px;border-top:1px solid #ffffff30}
-#phoneAudio{display:flex;gap:12px;justify-content:center;margin:0 0 10px}
+#phoneAudio{display:none;gap:12px;justify-content:center;margin:2px 0 10px}
+#panel.paused #phoneAudio{display:flex}
 #phoneAudio button{width:44px;height:44px}
 #phoneSettings #camera{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:9px}
 #phoneSettings #camera .views button{min-height:40px}
 #phoneSettings label{width:100%;font-size:14px;min-height:34px}
 #phoneSettings output{display:inline}
 #phoneSettings input{width:60%;height:30px}
+#mixBox{display:none}
+#panel.paused #mixBox{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px;
+  border-top:1px solid #ffffff30;padding-top:10px}
+#mixBox label{width:100%;display:grid;grid-template-columns:1fr auto;gap:2px;text-align:left;
+  font-size:13px;color:#dae3f1}
+#mixBox output{display:inline;color:var(--gold);font:700 14px Consolas,monospace}
+#mixBox input{width:100%;min-width:0;height:28px;margin:0;grid-column:1/-1}
+#mixBox small{grid-column:1/-1;font:600 12px "Microsoft YaHei",sans-serif;letter-spacing:0}
+.portraitPlay #panel.paused #phoneSettings{margin-top:4px;border:0;padding-top:2px}
 @media(max-height:700px){
   .portraitPlay #panel.paused{padding:12px 14px}
   .portraitPlay #panel.paused small{display:none}
@@ -452,9 +462,15 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
 </div>
 <div id="veil" hidden><section id="panel" role="dialog" aria-modal="true">
   <div id="panelBody"></div>
-  <div id="phoneSettings">
-    <div id="phoneAudio"><button class="icon bgm"></button><button class="icon sound"></button><button class="icon full"></button></div>
+  <div id="mixBox">
+    <label>音乐音量<output id="musicValue" for="musicVolume"></output>
+      <input id="musicVolume" type="range" min="0" max="100" aria-label="音乐音量"></label>
+    <label>音效音量<output id="fxValue" for="fxVolume"></output>
+      <input id="fxVolume" type="range" min="0" max="100" aria-label="音效音量"></label>
+    <small id="mixHint" hidden></small>
   </div>
+  <div id="phoneAudio"><button class="icon bgm"></button><button class="icon sound"></button><button class="icon full"></button></div>
+  <div id="phoneSettings"></div>
 </section></div>
 
 <script>/*
@@ -4584,109 +4600,470 @@ function parseLevel(idx){
   return {grid:g, tileHP:hp};
 }
 
-/* ===================== 升级版音效 + 合成 BGM 引擎 ===================== */
+/* ===================== 原创配乐《履带飞驰》及战场混音 ===================== */
+// 每拍 450ms。每行一小节，大小写相差一个八度，- 延音，. 休止。
+// 数字是低音 MIDI 音高，负号表示小三和弦。低区 v/w/x = G3/A3/B3，j/k/h = Eb/Ab/Bb。
+const STEP=.45/4;
+const scorePitch={v:55,w:57,x:59,c:60,d:62,j:63,e:64,f:65,g:67,k:68,a:69,h:70,b:71,C:72,D:74,J:75,E:76,F:77,G:79};
+function phrase(bars){
+  return bars.map(([root,line])=>{
+    const text=line.replaceAll(' ','');
+    if(text.length!==16)throw Error('Invalid bar '+line);
+    const notes=Array(16);
+    for(let i=0;i<16;i++){
+      if(text[i]==='.'||text[i]==='-')continue;
+      let end=i+1;while(text[end]==='-')end++;
+      notes[i]={key:scorePitch[text[i]],length:end-i};
+    }
+    return {root:Math.abs(root),third:root<0?3:4,notes};
+  });
+}
+const march=phrase([
+  [36,'e-g. a-g- .e-c d-e.'],[31,'d--- .g-g b-a- g-d.'],
+  [-33,'e-a. C--a .g-e c-e.'],[41,'f--- a-g. f-e- d-c.'],
+  [36,'e-g. a-g- .e-g C--.'],[-33,'E-D. C--a .C-a g-e.'],
+  [-38,'f-a. d-f. a--g f-d.'],[31,'g--- d-g. b--- .g-a'],
+  [36,'C--g .e-g a-g. e-c.'],[-40,'b--g .e-g b-g. d-e.'],
+  [41,'a-c. f--g a--- .g-a'],[31,'b-d. g--a b--- .a-b'],
+  [-33,'C--a .g-e c-e. g-a.'],[-38,'D--C a-f. d-f. a-C.'],
+  [31,'b-g. d-g. a-g. b-D.'],[36,'C--- --.. g-e. d-c.']
+]);
+const bridge=phrase([
+  [-33,'a--- --.e g-a- C-e.'],[41,'f--- a--- .g-f e-c.'],
+  [36,'g--- --.e d-e- g-C.'],[31,'b-a. g--- --.. d-g.'],
+  [-33,'a--- C--a g-e. a-g.'],[41,'f-a. C--a .f-d f-a.'],
+  [-38,'D--- .C-a f-d. a-f.'],[31,'g--- --.g a-b. D--.'],
+  [-38,'d-f. a-d. f-a. D---'],[-40,'e-g. b-e. g-b. E---'],
+  [41,'C-a. f-c. .f-g a-C.'],[36,'g-e. c-g. e--- .d-e'],
+  [-38,'f--- d-f. a--- f-a.'],[-40,'g--- e-g. b--- g-b.'],
+  [41,'C-a. f-a. C-D. C-a.'],[31,'b--- g--- d--- .v-x']
+]);
+const siege=phrase([
+  [-36,'c.c. g--j .c-g h-g.'],[32,'k--- j-k. C-h. k-j.'],
+  [34,'h.h. f--d .h-d f-h.'],[31,'b--- g-d. .b-g d-x.'],
+  [-36,'c-g. C--g .j-g C-h.'],[-41,'k-f. c-f. k--- .g-f'],
+  [32,'j-k. C-k. .g-j k-g.'],[31,'d-g. b-D. g--- .d-g'],
+  [-36,'C--- --.g h-C. J-C.'],[34,'D--- h--f .d-f g-h.'],
+  [32,'C-k. j-C. k-j. C--.'],[-43,'h-g. d-g. h--- .g-h'],
+  [-41,'k--- .g-f c-f. k-C.'],[-36,'J--- h-g. j-g. C-J.'],
+  [34,'D-h. f-d. h-f. d-h.'],[31,'b--- g-d. b-g. D--.']
+]);
+// 每关的应答乐器、节奏吉他强度、打击乐加花。
+const arrangements=[
+  ['brass',.7,'snare'],['drive',1.2,'metal'],['bell',.6,'hat'],['wood',.65,'block'],
+  ['brass',1,'tom'],['pluck',.8,'block'],['chip',1.2,'metal'],['strings',1.15,'tom']
+];
+
+function volumeNode(c,output,level=1){
+  const g=c.createGain();g.gain.value=level;g.connect(output);return g;
+}
+// 在本地合成鼓采样。独立的噪声序列不消耗战斗和掉落使用的随机数。
+function makeKit(c){
+  let seed=409;
+  const noise=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/2147483648-1};
+  const kit={},rate=c.sampleRate,tau=Math.PI*2;
+  function sample(name,duration,voice){
+    const buffer=c.createBuffer(1,Math.ceil(rate*duration),rate),samples=buffer.getChannelData(0);
+    let low=0,last=0;
+    for(let i=0;i<samples.length;i++){
+      const t=i/rate,n=noise();low+=.24*(n-low);
+      samples[i]=voice(t,n,low,(n-last)*.58)*Math.min(1,i/6,(samples.length-i)/120);
+      last=n;
+    }
+    kit[name]=buffer;
+  }
+  sample('kick',.38,(t,n)=>Math.sin(tau*(56*t+2.8*(1-Math.exp(-57*t))))*Math.exp(-13*t)+.26*n*Math.exp(-210*t));
+  sample('snare',.27,(t,n,l)=>.58*Math.sin(tau*191*t)*Math.exp(-33*t)+
+    (n-l)*(.7*Math.exp(-17*t)+.22*Math.exp(-100*Math.abs(t-.022))));
+  sample('hat',.09,(t,n,l,h)=>h*Math.exp(-55*t));
+  sample('open',.26,(t,n,l,h)=>h*Math.exp(-16*t));
+  sample('crash',.96,(t,n,l,h)=>(.7*h+.22*n)*Math.exp(-4.8*t));
+  sample('tom',.32,(t,n)=>Math.sin(tau*(106*t+1.2*(1-Math.exp(-34*t))))*Math.exp(-15*t)+n*.18*Math.exp(-100*t));
+  sample('block',.12,t=>(.65*Math.sin(tau*684*t)+.35*Math.sin(tau*961*t))*Math.exp(-44*t));
+  sample('metal',.18,(t,n,l,h)=>(h+.4*Math.sin(tau*1490*t)+.3*Math.sin(tau*2311*t))*Math.exp(-28*t));
+  sample('noise',.65,(t,n)=>n);
+  return kit;
+}
+
+class Band{
+  constructor(c,kit,output){
+    this.c=c;this.kit=kit;this.output=output;
+    this.waves={};
+    // 基音和泛音的比例为各声部保留音色差异，由 Web Audio 按音高限制带宽。
+    const spectra={
+      brass:[1,.83,.59,.48,.34,.22,.15,.10,.05,.045,.022],
+      drive:[1,.35,.64,.16,.38,.16,.2,.12,.12,.08,.07,.03,.04],
+      bass:[1,.68,.33,.19,.09,.07,.04],
+      keys:[1,.31,.16,.04,.15,.04],
+      strings:[1,.48,.29,.19,.12,.08,.07,.05],
+      chip:[1,.18,.31,.12,.12,.08,.06],
+      bell:[1,.07,.03,.28,.05,.02,.08],
+      wood:[1,.08,.03,.37,.04],pluck:[1,.52,.27,.15,.12,.13,.05,.03]
+    };
+    for(const [name,partials] of Object.entries(spectra)){
+      this.waves[name]=c.createPeriodicWave(new Float32Array(partials.length+1),new Float32Array([0,...partials]));
+    }
+    this.distortion=Float32Array.from({length:1025},(_,i)=>.14*Math.tanh(12*(i/512-1)));
+    this.mode='';this.step=0;this.next=0;this.resumeStep=0;
+    this.heat=0;this.lower=0;this.upper=0;this.boss=false;
+  }
+  // 一个乐段共用一个出口，换场后连同已调度的尾音一起淡出。
+  open(mode,t){
+    const c=this.c;
+    if(this.bus)this.bus.gain.setTargetAtTime(0,t,.014);
+    this.mode=mode;this.step=0;this.next=t+.012;
+    if(mode==='silent'){this.tracks=null;this.bus=null;return}
+    this.bus=volumeNode(c,this.output);
+    const echo=c.createDelay(.4),damp=c.createBiquadFilter();
+    echo.delayTime.value=.225;damp.frequency.value=3200;
+    echo.connect(damp);damp.connect(volumeNode(c,this.bus,.112));
+    this.tracks={};
+    for(const [name,pan] of Object.entries({kit:0,bass:0,lead:-.09,pad:.25,guitar:-.3,reply:.34})){
+      const channel=c.createStereoPanner();channel.pan.value=pan;channel.connect(this.bus);
+      if(name==='lead'||name==='reply'||name==='guitar')channel.connect(echo);
+      if(name==='guitar'){
+        // 和弦先过软削波，再经过箱体滤波，留出高频给提示音。
+        const amp=c.createWaveShaper(),cab=c.createBiquadFilter();
+        amp.curve=this.distortion;cab.frequency.value=3180;
+        amp.connect(cab);cab.connect(channel);this.tracks[name]=amp;
+      }else this.tracks[name]=channel;
+    }
+  }
+  drum(name,t,level,pitch=1){
+    const src=this.c.createBufferSource();
+    src.buffer=this.kit[name];src.playbackRate.value=pitch;
+    src.connect(volumeNode(this.c,this.tracks.kit,level));src.start(t);
+  }
+  note(voice,key,t,dur,level,track='lead'){
+    const c=this.c,bright=voice==='brass',pluck=['wood','bell','pluck','keys'].includes(voice);
+    const hz=440*2**((key-69)/12),g=volumeNode(c,this.tracks[track],0);
+    const attack=Math.min(dur*.24,bright?.022:voice==='strings'?.065:.006);
+    const release=pluck?.065:bright?.055:.03;
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(level,t+attack);
+    g.gain.exponentialRampToValueAtTime(level*(pluck?.12:voice==='drive'?.48:.67),t+dur);
+    g.gain.linearRampToValueAtTime(0,t+dur+release);
+    const osc=(detune,weight)=>{
+      const o=c.createOscillator();o.setPeriodicWave(this.waves[voice]);
+      o.frequency.value=hz;
+      o.detune.setValueAtTime(detune+(bright?-27:voice==='bass'?24:0),t);
+      o.detune.linearRampToValueAtTime(detune,t+.024);
+      if(dur>.22&&track==='lead'){
+        for(let j=1;.09+j*.045<dur;j++)o.detune.linearRampToValueAtTime(detune+Math.sin(j*1.57)*10,t+.09+j*.045);
+      }
+      o.connect(weight===1?g:volumeNode(c,g,weight));o.start(t);o.stop(t+dur+release+.006);
+    };
+    osc(0,1);
+    if(bright || voice==='drive' || voice==='strings')osc(bright?9:-11,.46);
+  }
+  intensity(g){
+    let active=0,boss=null;
+    for(const e of g.enemies){
+      if(e.dead)continue;
+      if(e.isBoss)boss=e;
+      if(!e.signal&&!e.stun&&!g.freezeTimer)active++;
+    }
+    const density=active/g.cfg.maxOn;
+    const target=density>=.75?2:density>=.5?1:0;
+    // 以拍为单位取样，持续一拍才升级，持续两小节才回落。
+    this.upper=target>this.heat?this.upper+1:0;
+    this.lower=target<this.heat?this.lower+1:0;
+    if(this.upper>=2||this.lower>=8){this.heat=target;this.upper=this.lower=0}
+    if(!!boss!==this.boss)this.step=0;
+    this.boss=!!boss;this.rage=!!boss?.rage;
+  }
+  playStep(s,t,g){
+    const p=s%16,bar=Math.floor(s/16),battle=this.mode==='battle';
+    const boss=battle&&this.boss,rage=boss&&this.rage,combo=battle?g.combo:0;
+    const heat=boss||combo>=5?2:combo>=3?Math.max(1,this.heat):battle?this.heat:0;
+    const [colour,drive,fill]=arrangements[battle?g.level:0];
+    // 无尽模式再次经过同一张地图时，从不同乐段切入。
+    const reprise=battle&&g.endless&&!boss?Math.floor((g.round-1)/8)*16:0;
+    const cycle=(bar+reprise)%48,section=Math.floor(cycle/8);
+    const theme=boss?siege:battle&&section>=2&&section<=3?bridge:march;
+    const part=battle?cycle%16:this.mode==='mod'?8+bar%8:bar%8;
+    const {root:r,third,notes}=theme[part];
+    const chord=[r+24,r+24+third,r+31].map(n=>n>70?n-12:n);
+    const n=notes[p],endBar=bar%4===3,turn=bar%8===7;
+    const guitarLead=battle&&(section===4||rage||(!boss&&(g.level===1||g.level===6)&&bar%8>=4));
+    const riff=battle&&(heat||boss||section===1||section>=4||g.level===1||g.level===6);
+    const vol=battle?1:.73;
+    // 铜管主题、吉他独奏和短促的街机应答留出彼此的空隙。
+    if(n){
+      const voice=!battle?(this.mode==='mod'?'bell':'keys'):guitarLead?'drive':'brass';
+      const held=STEP*n.length*(n.length>1?.9:.76);
+      this.note(voice,n.key,t,held,.092*vol*(p%4===0?1:.87));
+      if(battle&&(p===0||p===8)&&(heat===2||section===5||g.level===7)){
+        this.note(guitarLead?'brass':'drive',n.key-12,t+.008,held*.94,.057,'reply');
+      }
+    }
+    if((!n&&p%4===3&&p>4&&bar%2===1)||(combo>=3&&[6,10,14].includes(p))){
+      this.note('chip',chord[(p+bar)%3]+12,t,.078,.033*vol,'reply');
+    }
+    if(battle&&((p===2||p===10)&&bar%2===0 || (p===14&&endBar))){
+      this.note(boss?'drive':colour,chord[(bar+(p===2?0:1))%3]+(colour==='bell'?12:0),
+        t+.008,.15,colour==='brass'?.035:.048,'reply');
+    }
+    if(combo>=8&&p%2===0)this.note('chip',chord[(p/2)%3]+12,t,.079,.025,'reply');
+    if(battle&&g.level===3&&(p===3||p===11))this.drum('block',t,.065,p===3?1:.82);
+    if(battle&&g.level===4&&(p===7||p===15))this.drum('snare',t,.078,1.22);
+    if(battle&&g.level===5&&(p===5||p===13))this.note('pluck',chord[p===5?2:1]+12,t,.18,.054,'reply');
+    if(p===0||p===8 || (battle&&[3,6,11,14].includes(p)) || (!battle&&p===6)){
+      const key=p===6||p===14?r+7:p===3||p===11?r+12:r;
+      this.note('bass',key,t,STEP*(p%8===0?2.76:1.57),vol*(p%8===0?.143:.113),'bass');
+    }
+    if(p===0||p===8){
+      for(const key of chord)this.note(battle?'strings':'keys',key,t,.79,.025,'pad');
+    }
+    if(p===2||p===6||p===10||p===14){
+      // 反拍和弦，左声道的强力和弦为重拍留白。
+      for(const key of chord)this.note('pluck',key,t,.12,.042*vol,'pad');
+    }
+    if(riff&&([0,6,8,14].includes(p)||(heat===2&&[3,11].includes(p))||(rage&&[2,5,10,13].includes(p)))){
+      for(const key of [r+12,r+19])this.note('drive',key,t,p%8===0?.24:.094,.038*drive,'guitar');
+    }
+    if(!battle){
+      if(p===0||p===8)this.drum('kick',t,.095);
+      if(p===4||p===12)this.drum('block',t,.047,.72);
+      if(p%4===2)this.drum('hat',t,.042);
+      return;
+    }
+    if(p===0||p===8||p===10||p===6&&bar%2||heat===2&&(p===3||p===14))this.drum('kick',t,.218);
+    if(p===4||p===12){
+      this.drum('snare',t,.19);
+      if(heat===2)this.drum('snare',t+.014,.09,.76);
+    }
+    if(p%2===0||rage)this.drum(p===14&&bar%2?'open':'hat',t,p%4===2?.091:p%2?.039:.054);
+    if(p===0&&(bar%8===0||heat===2&&bar%4===0))this.drum('crash',t,.112);
+    if(p===7&&(heat||bar%2))this.drum('snare',t,.047,1.12);
+    if(endBar&&p>=12 && (turn||p%2===0||heat===2)){
+      this.drum(turn||rage?'tom':fill,t,.113,1.32-(p-12)*.15);
+    }
+  }
+  cue(t){
+    const note=(key,pos,len,voice='brass',amp=.112)=>this.note(voice,key,t+pos*STEP,len*STEP,amp);
+    switch(this.mode){
+      case 'intro':
+        // 200ms 引子、三拍起奏，接开战第一拍。
+        this.drum('tom',t,.13);t+=.2;
+        [55,60,64].forEach((key,i)=>{
+          this.drum('snare',t+i*.45,.14);note(key,i*4,2.7);
+        });
+        note(67,10,1.45,'chip',.069);break;
+      case 'clear':
+        this.drum('kick',t,.18);this.drum('crash',t,.093);
+        note(67,0,1.4);note(72,1.7,1.4);note(76,3.5,3);
+        note(72,3.5,3,'keys');note(60,3.5,3,'bass');break;
+      case 'victory':
+        [60,64,67,72,76,74,72,69,71,74,79,76,72].forEach((key,i)=>{
+          const pos=[0,2,4,6,10,12,14,16,20,22,24,26,28][i];
+          note(key,pos,i===12?7:1.72);
+          if(pos%4===0)this.drum('snare',t+pos*STEP,.13);
+        });
+        for(const [i,key] of [36,41,43,36].entries()){
+          note(key,i*8,7,'bass',.15);this.drum('kick',t+i*.9,.18);
+        }
+        this.drum('crash',t+28*STEP,.14);note(67,28,7,'drive',.066);break;
+      case 'loss':
+        this.drum('tom',t,.16,.82);
+        [67,63,60,55].forEach((key,i)=>note(key,i*2.4,i===3?5:2,'keys',.13));
+        note(36,7.2,5,'bass');break;
+    }
+  }
+  sync(mode,now,g){
+    if(mode!==this.mode){
+      if(this.mode==='battle')this.resumeStep=Math.max(0,this.step-1);
+      this.open(mode,now);
+      if(mode==='battle')this.step=this.resumeStep;
+      if(mode==='intro'){
+        this.resumeStep=0;this.boss=false;this.heat=this.lower=this.upper=0;
+      }
+      // 暂停恢复时不重播已过半的出击号角。
+      if(mode!=='intro'||g.introTimer>1.3)this.cue(this.next);
+    }
+    if(!['battle','menu','mod'].includes(mode))return;
+    // setInterval 只负责提前投递，所有声音都由 AudioContext 的时钟定时。
+    // 唤醒或卡帧时跳过过期音符，避免把积压的鼓点堆在同一帧。
+    if(this.next<now-.02)this.next=now+.008;
+    while(this.next<now+.145){
+      if(mode==='battle'&&this.step%4===0)this.intensity(g);
+      this.playStep(this.step++,Math.max(now,this.next),g);
+      this.next+=STEP;
+    }
+  }
+}
+
 var Sound={
-  ctx:null, master:null, comp:null, on:true, bgmOn:true,
-  bgmTimer:null, bgmStep:0, lastExpTime:0,
-  init:function(){
+  ctx:null,on:true,bgmOn:true,musicVolume:.74,fxVolume:.8,lastExpTime:-1,
+  init(){
+    if(!this.on)return;
     if(!this.ctx){
       try{
-        this.ctx=new (window.AudioContext||window.webkitAudioContext)();
-        this.comp=this.ctx.createDynamicsCompressor();
-        this.comp.threshold.value=-16;
-        this.comp.knee.value=18;
-        this.comp.ratio.value=8;
-        this.comp.attack.value=0.003;
-        this.comp.release.value=0.18;
-        this.master=this.ctx.createGain();
-        this.master.gain.value=0.85;
-        this.master.connect(this.comp);
-        this.comp.connect(this.ctx.destination);
-      }catch(e){ this.ctx=null; }
+        this.setup(new (window.AudioContext||window.webkitAudioContext)());
+        this.timer=setInterval(()=>this.pump(),35);
+      }catch(e){this.ctx=null;return}
     }
-    if(this.ctx && this.ctx.state==='suspended'){ this.ctx.resume().catch(function(){}); }
+    if(this.ctx.state==='suspended'||this.ctx.state==='interrupted')this.ctx.resume().catch(()=>{});
   },
-  out:function(){ return this.master || (this.ctx && this.ctx.destination); },
-  beep:function(freq,dur,type,vol,slideTo,delay){
-    if(!this.on||!this.ctx) return;
-    var c=this.ctx, t=c.currentTime+(delay||0);
-    var o=c.createOscillator(), g=c.createGain();
-    o.type=type||'square'; o.frequency.setValueAtTime(Math.max(25,freq),t);
-    if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(25,slideTo),t+dur);
-    g.gain.setValueAtTime(vol||.07,t);
+  setup(c){
+    this.ctx=c;
+    const comp=c.createDynamicsCompressor();
+    comp.threshold.value=-15;comp.knee.value=12;comp.ratio.value=5;
+    comp.attack.value=.003;comp.release.value=.15;comp.connect(c.destination);
+    this.master=volumeNode(c,comp,this.on?1:0);
+    this.fx=volumeNode(c,this.master,this.fxVolume);
+    this.action=volumeNode(c,this.fx);
+    this.music=volumeNode(c,this.master,this.bgmOn?this.musicVolume:0);
+    const trim=volumeNode(c,this.music,.74);
+    this.backing=volumeNode(c,trim);
+    this.kit=makeKit(c);this.band=new Band(c,this.kit,this.backing);
+    this.noiseIndex=0;this.nextTrack=0;this.prevDir=-1;this.nextWarning=0;
+    this.reward=null;this.lastExpTime=-1;
+  },
+  mix(){
+    if(!this.ctx)return;
+    const t=this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(this.on&&!document.hidden?1:0,t,.012);
+    this.fx.gain.setTargetAtTime(this.fxVolume,t,.016);
+    this.music.gain.setTargetAtTime(this.bgmOn?this.musicVolume:0,t,.016);
+    this.pump();
+  },
+  pump(){
+    if(!this.ctx||this.ctx.state!=='running')return;
+    const t=this.ctx.currentTime,state=game.state;
+    const active=this.on&&!document.hidden;
+    let mode='silent';
+    if(active&&this.bgmOn&&this.musicVolume>0){
+      if(state==='playing')mode='battle';
+      else if(state==='stageclear')mode=this.won?'victory':'clear';
+      else if(state==='gameover')mode='loss';
+      else if(['menu','help','levels'].includes(state))mode='menu';
+      else if(['intro','mod','victory'].includes(state))mode=state;
+    }
+    this.band.sync(mode,t,game);
+    if(active&&state==='playing'&&this.fxVolume>0)this.engine(t,game.player);
+  },
+  duck(){
+    const t=this.ctx.currentTime;
+    for(const gain of [this.backing.gain,this.action.gain]){
+      gain.cancelScheduledValues(t);gain.setTargetAtTime(.53,t,.012);
+      gain.setTargetAtTime(1,t+.37,.13);
+    }
+  },
+  beep(freq,dur,type,vol,slideTo,delay=0,output=this.fx){
+    if(!this.on||!this.ctx||!this.fxVolume)return;
+    const c=this.ctx,t=c.currentTime+delay;
+    const o=c.createOscillator(),g=volumeNode(c,output,0);
+    o.type=type;o.frequency.setValueAtTime(freq,t);
+    if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.003);
     g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-    o.connect(g); g.connect(this.out());
-    o.start(t); o.stop(t+dur+.02);
+    o.connect(g);o.start(t);o.stop(t+dur+.005);
   },
-  noise:function(dur,vol,freq,delay,filterType){
-    if(!this.on||!this.ctx) return;
-    var c=this.ctx, t=c.currentTime+(delay||0);
-    var len=Math.max(16,Math.floor(c.sampleRate*dur)), buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0);
-    for(var i=0;i<len;i++){ d[i]=(Math.random()*2-1)*(1-i/len); }
-    var s=c.createBufferSource(); s.buffer=buf;
-    var f=c.createBiquadFilter(); f.type=filterType||'lowpass'; f.frequency.value=freq||800;
-    var g=c.createGain(); g.gain.setValueAtTime(vol||.14,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-    s.connect(f); f.connect(g); g.connect(this.out()); s.start(t);
+  noise(dur,vol,freq,delay=0,type='lowpass'){
+    if(!this.on||!this.ctx||!this.fxVolume)return;
+    const c=this.ctx,t=c.currentTime+delay;
+    const src=c.createBufferSource(),filter=c.createBiquadFilter(),g=volumeNode(c,this.action,0);
+    src.buffer=this.kit.noise;filter.type=type;filter.frequency.value=freq;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.002);
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    src.connect(filter);filter.connect(g);src.start(t,(this.noiseIndex++%11)*.013,dur);
   },
-  shot:function(lv){
-    lv=lv||0;
-    this.beep(760-lv*70, .09+lv*.015, lv>=2?'sawtooth':'square', .065+lv*.01, 165-lv*18);
-    this.noise(.06+lv*.015, .055+lv*.01, 1700-lv*200);
-    if(lv>=3) this.beep(130,.12,'triangle',.09,52);
+  engine(t,p){
+    if(!p||p.dead||!p.moving){this.prevDir=-1;return}
+    if(this.prevDir!==-1&&this.prevDir!==p.dir){
+      this.noise(.095,.045,1460,0,'bandpass');this.beep(325,.09,'triangle',.035,164,0,this.action);
+    }
+    this.prevDir=p.dir;
+    if(t<this.nextTrack)return;
+    this.nextTrack=t+.115;
+    this.beep(96,.126,'triangle',.024,72,0,this.action);
+    this.noise(.083,.036,760,0,'bandpass');
   },
-  enemyShot:function(isBoss){
-    if(isBoss){ this.beep(260,.16,'sawtooth',.085,78); this.noise(.1,.08,900); }
-    else this.beep(500,.08,'square',.035,155);
+  shot(lv=0){
+    this.beep(210-lv*15,.155+lv*.021,'triangle',.172+lv*.009,52,0,this.action);
+    this.noise(.125+lv*.019,.205,2300-lv*270);
+    this.beep(880-lv*55,.056,'triangle',.061,180,0,this.action);
+    if(lv>=1)this.noise(.075,.081,1850,.048,'bandpass');
+    if(lv>=2)this.beep(132,.23,'sine',.114,40,.012,this.action);
+    if(lv>=3)this.noise(.12,.139,1340,.066);
   },
-  explosion:function(big){
-    if(!this.on||!this.ctx) return;
-    var now=this.ctx.currentTime;
-    if(now-this.lastExpTime < 0.035) return; // 防多爆炸叠音削波
-    this.lastExpTime=now;
-    this.noise(big?.46:.2, big?.24:.13, big?650:1150);
-    this.beep(big?105:175, big?.38:.19,'sawtooth',big?.13:.07, 42);
+  enemyShot(boss){
+    this.beep(boss?267:520,boss?.21:.115,'triangle',boss?.122:.061,111,0,this.action);
+    this.noise(boss?.24:.091,boss?.16:.073,boss?980:1730);
   },
-  brickCrack:function(){ this.noise(.08,.09,1200,0,'bandpass'); this.beep(220,.05,'triangle',.05,95); },
-  brickBreak:function(){ this.noise(.16,.13,950); this.beep(160,.11,'square',.06,65); },
-  steelClang:function(){ this.beep(1180,.08,'triangle',.06,860); this.beep(1740,.06,'sine',.04,1320,.01); },
-  armorHit:function(){ this.beep(420,.07,'triangle',.08,210); this.beep(880,.05,'sine',.045,620); },
-  hit:function(){ this.beep(310,.06,'triangle',.065,125); },
-  shieldBreak:function(){ this.beep(920,.14,'sawtooth',.09,240); this.noise(.12,.09,2400,0,'highpass'); },
-  pulse:function(){ this.beep(1250,.48,'triangle',.19,70); this.beep(620,.32,'sine',.1,180,.04); },
-  pulseReady:function(){ this.beep(660,.07,'sine',.05,0,0); this.beep(990,.12,'sine',.06,0,.07); },
-  warningTick:function(){ this.beep(880,.04,'sine',.035,720); },
-  baseAlert:function(){ this.beep(580,.12,'sawtooth',.09,420,0); this.beep(580,.14,'sawtooth',.09,420,.16); },
-  bossAlarm:function(){
-    for(var i=0;i<3;i++){ this.beep(190,.2,'sawtooth',.11,120,i*.24); this.beep(380,.14,'square',.06,240,i*.24+.05); }
+  explosion(big){
+    if(!this.on||!this.ctx)return;
+    const t=this.ctx.currentTime;
+    if(t-this.lastExpTime<.05)return;
+    this.lastExpTime=t;
+    this.noise(big?.47:.26,big?.38:.21,big?840:1280);
+    this.beep(big?126:180,big?.41:.23,'triangle',big?.224:.14,42,0,this.action);
+    if(big)this.noise(.28,.152,1700,.027,'bandpass');
   },
-  combo:function(n){
-    var scale=[523,587,659,784,880,1046,1175,1318];
-    var f=scale[Math.min(scale.length-1,Math.max(0,n-1))];
-    this.beep(f,.09,'triangle',.065,f*1.04,.02);
+  brickCrack(){this.noise(.1,.14,1800,0,'bandpass');this.beep(245,.08,'triangle',.063,115,0,this.action)},
+  brickBreak(){this.noise(.2,.165,1280);this.noise(.087,.088,2540,.061,'bandpass')},
+  steelClang(){
+    this.beep(1130,.13,'sine',.066,1010,0,this.action);
+    this.beep(1730,.09,'sine',.035,1550,.009,this.action);
+    this.noise(.06,.09,2700);
   },
-  power:function(){ this.beep(523,.08,'square',.065,0,0); this.beep(659,.08,'square',.065,0,.08); this.beep(784,.14,'square',.07,0,.16); },
-  life:function(){ this.beep(392,.09,'triangle',.08,0,0); this.beep(523,.09,'triangle',.08,0,.09); this.beep(659,.11,'triangle',.08,0,.18); this.beep(784,.18,'triangle',.08,0,.28); },
-  stageStart:function(){ this.beep(392,.11,'square',.065,0,0); this.beep(523,.11,'square',.065,0,.12); this.beep(659,.18,'square',.075,0,.24); },
-  gameOver:function(){ this.beep(392,.24,'sawtooth',.095,295,0); this.beep(294,.28,'sawtooth',.095,195,.26); this.beep(196,.55,'sawtooth',.11,105,.56); },
-  victory:function(){ var n=[523,659,784,1046,784,1046,1318]; for(var i=0;i<n.length;i++) this.beep(n[i],.15,'square',.07,0,i*.13); },
-  startBGM:function(){
-    if(this.bgmTimer) return;
-    var self=this;
-    var bassNormal=[110,110,146.8,110, 130.8,130.8,164.8,146.8, 98,98,130.8,98, 123.5,146.8,164.8,146.8];
-    var leadNormal=[440,0,523,659, 587,0,523,440, 392,0,494,587, 523,494,440,0];
-    var bassBoss=  [82.4,82.4,98,82.4, 110,82.4,123.5,98, 82.4,82.4,110,82.4, 130.8,123.5,110,98];
-    var leadBoss=  [330,0,392,330, 494,0,440,392, 330,392,494,0, 587,523,494,392];
-    this.bgmTimer=setInterval(function(){
-      if(!self.on || !self.bgmOn || !self.ctx || self.ctx.state!=='running') return;
-      if(!window.game || game.state!=='playing') return;
-      var isBoss=game.enemies.some(function(e){return e.isBoss && !e.dead;});
-      var step=self.bgmStep%16; self.bgmStep++;
-      var bf=(isBoss?bassBoss:bassNormal)[step];
-      var lf=(isBoss?leadBoss:leadNormal)[step];
-      self.beep(bf, .13, 'triangle', isBoss?.042:.032, bf*.96);
-      if(lf && (step%2===0 || isBoss)) self.beep(lf, .09, isBoss?'sawtooth':'square', isBoss?.022:.016);
-      if(step%4===0) self.noise(.035, .022, 3200, 0, 'highpass');
-    }, 175);
+  armorHit(){this.beep(420,.093,'triangle',.082,210);this.beep(880,.085,'sine',.057,620)},
+  hit(){this.beep(325,.088,'triangle',.092,125)},
+  shieldBreak(){this.beep(920,.19,'triangle',.109,240);this.noise(.14,.117,2400,0,'highpass')},
+  pulse(){this.beep(1250,.47,'triangle',.157,70);this.beep(520,.37,'sine',.117,155,.036);this.noise(.24,.117,1500,.056,'bandpass')},
+  pulseReady(){this.beep(659,.13,'sine',.099);this.beep(988,.23,'sine',.096,1046,.092)},
+  warningTick(){
+    if(!this.ctx||this.ctx.currentTime<this.nextWarning)return;
+    this.nextWarning=this.ctx.currentTime+.08;this.beep(880,.065,'sine',.059,720);
+  },
+  baseAlert(){
+    if(!this.on||!this.ctx||!this.fxVolume)return;
+    this.duck();
+    for(const offset of [0,.165]){
+      this.beep(1090,.19,'triangle',.21,680,offset);this.beep(545,.17,'sine',.125,340,offset);
+    }
+  },
+  bossAlarm(rage=false){
+    if(!this.on||!this.ctx||!this.fxVolume)return;
+    this.duck();
+    const pattern=rage?[196,247,294,392]:[294,220,147];
+    pattern.forEach((f,i)=>this.beep(f,.25,'sawtooth',.072,f*.875,i*(rage?.12:.205)));
+  },
+  combo(n,bossDown=false){
+    // 让开爆炸的起音，再给出击毁确认和连击应答。
+    if(!this.on||!this.ctx||!this.fxVolume)return;
+    // 一次爆炸同时击毁多辆战车时，只播放本次最高连击。
+    const now=this.ctx.currentTime;
+    if(this.reward&&now-this.reward.time<.085)this.reward.bus.disconnect();
+    const bus=volumeNode(this.ctx,this.fx);
+    this.reward={time:now,bus};
+    const notes=[523,587,659,784,880,988,1047,1175,1319,1397,1568,1760];
+    const f=notes[n-1];
+    if(bossDown){
+      [392,523,659,784].forEach((k,i)=>this.beep(k,.21,'triangle',.108,0,.10+i*.12,bus));
+    }
+    this.beep(f,.163,'triangle',.115,f*1.013,.092,bus);
+    if(n>=2)this.beep(f*1.5,.127,'sine',.078,0,.177,bus);
+    if(n===4)this.noise(.083,.104,3100,.22,'bandpass');
+    if(n===12&&this.lastCombo!==12)[784,1047,1319,1568].forEach((k,i)=>this.beep(k,.17,'triangle',.097,0,.235+i*.086,bus));
+    this.lastCombo=n;
+  },
+  power(){[523,659,784].forEach((k,i)=>this.beep(k,.178,'triangle',.122,0,i*.076))},
+  life(){[392,523,659,784,1047].forEach((k,i)=>this.beep(k,.21,'triangle',.116,0,i*.079))},
+  stageStart(){
+    this.won=false;this.prevDir=-1;
+    if(this.band){this.band.resumeStep=0;this.band.heat=this.band.upper=this.band.lower=0}
+    this.pump();
+    if(!this.bgmOn||!this.musicVolume)this.beep(392,.21,'triangle',.106,784);
+  },
+  finish(won){
+    this.won=won;this.pump();
+    if(!this.bgmOn||!this.musicVolume)this.power();
+  },
+  gameOver(){
+    this.pump();
+    if(!this.bgmOn||!this.musicVolume)this.beep(392,.56,'triangle',.11,110);
   }
 };
 
@@ -5849,7 +6226,7 @@ function loadLevel(idx){
 
 let selectedLevel=0;
 function newGame(index=0,infinite=false){
-  Sound.init(); Sound.startBGM(); release();
+  Sound.init(); release();
   selectedLevel=index;
   $('veil').hidden=true; showGame(true);
   if(!renderer){
@@ -6113,7 +6490,7 @@ function bossAI(e,p,dt){
     e.rage=true;
     e.speed*=1.22;
     game.shake=14;
-    Sound.bossAlarm();
+    Sound.bossAlarm(true);
     explode(e.x+e.size/2,e.y+e.size/2,true);
     popup(e.x+e.size/2,e.y-10,'🔥 BOSS 狂暴阶段!','#ff5733',1.25);
     updateBossHUD(e);
@@ -6436,8 +6813,8 @@ function destroyEnemy(e){
   if(game.comboCore>0 && game.combo%4===0 && game.pulse>0){
     game.pulse=Math.max(0,game.pulse-2.2*game.comboCore);
   }
+  Sound.combo(game.combo,e.isBoss&&game.destroyed<game.cfg.total);
   if(game.combo>=2){
-    Sound.combo(game.combo);
     var words=['','双杀!','三连破!','四连突击!','五连制霸!','六连无双!','战神降临!'];
     var lbl=game.combo>=7?('势不可挡 ×'+game.combo):words[game.combo-1];
     game.comboBanner={text:lbl,life:1.1,color:game.combo>=5?'#ff965a':'#ffe478'};
@@ -6610,7 +6987,7 @@ function update(dt){
 
   if(game.state==='intro'){
     game.introTimer-=dt;
-    if(game.introTimer<=0) game.state='playing';
+    if(game.introTimer<=0){game.state='playing';Sound.pump()}
     return;
   }
   if(game.state==='stageclear'){
@@ -6757,7 +7134,8 @@ function update(dt){
       if(!bu.fromPlayer){
         game.baseHP--; game.damage=.4; game.baseAlertTimer=2.4;
         $('alertBanner').hidden=false;
-        explode(px,py,true,0,0,bu.height); Sound.explosion(true); Sound.baseAlert();
+        explode(px,py,true,0,0,bu.height); Sound.explosion(true);
+        if(game.baseHP>0)Sound.baseAlert();
         rebuildTile(12,6);
         if(game.baseHP<=0) baseDestroyed();
         else popup(312,575,'⚠ 基地受损 ('+game.baseHP+'/3)','#ff8a6b',1.15);
@@ -6877,7 +7255,7 @@ function update(dt){
     var isFinalWin=(game.level===LEVELS.length-1 && !game.endless);
     game.state='stageclear';
     game.introTimer=isFinalWin?1.15:0.95;
-    if(isFinalWin) Sound.victory(); else Sound.stageStart();
+    Sound.finish(isFinalWin);
   }
 }
 
@@ -7363,6 +7741,7 @@ function save(){
 
 function dialog(state,subtitle,title,body,options){
   game.state=state; release(); $('veil').hidden=false; modActions=[];
+  Sound.pump();
   $('panel').classList.toggle('paused',state==='paused');
   let box=$('panelBody');
   box.innerHTML='<small>'+subtitle+'</small><h1>'+title+'</h1><div class="desc">'+body+'</div>';
@@ -7383,6 +7762,7 @@ function showGame(visible){
 }
 function menu(){
   save(); game.state='menu'; release(); $('veil').hidden=true;
+  Sound.pump();
   $('bossHud').hidden=true; $('alertBanner').hidden=true;
   showGame(false);
 }
@@ -7489,7 +7869,7 @@ function showEnd(win){
 }
 
 function togglePause(){
-  if(game.state==='paused'){ release(); game.state=game.prev; $('veil').hidden=true; return; }
+  if(game.state==='paused'){ release(); game.state=game.prev; $('veil').hidden=true; Sound.pump();return; }
   if(!['playing','intro'].includes(game.state)) return;
   game.prev=game.state; save();
   var rem=Math.max(0,game.cfg.total-game.destroyed)+(game.hasBoss&&!game.bossDefeated?1:0);
@@ -7499,6 +7879,8 @@ function togglePause(){
 }
 
 function tools(){
+  const hint=!Sound.on?'已开启总静音，点击扬声器恢复':!Sound.bgmOn?'背景音乐已关闭，点击音符恢复':'';
+  $('mixHint').hidden=!hint;write('mixHint',hint);
   for(let b of all('.sound')){
     b.innerHTML=icon(Sound.on?'sound':'mute');
     b.classList.toggle('off',!Sound.on);
@@ -7526,13 +7908,16 @@ function tools(){
 
 function toggleSound(){
   Sound.on=!Sound.on;
-  if(Sound.on){ Sound.init(); Sound.power(); }
+  if(Sound.on)Sound.init();
+  Sound.mix();
+  if(Sound.on)Sound.power();
   try{ localStorage.armorSound=Sound.on?'on':'off'; }catch{}
   tools();
 }
 function toggleBGM(){
   Sound.bgmOn=!Sound.bgmOn;
-  if(Sound.bgmOn && Sound.on){ Sound.init(); Sound.startBGM(); Sound.beep(520,.08,'triangle',.06,660); }
+  if(Sound.bgmOn)Sound.init();
+  Sound.mix();
   try{ localStorage.tankBgm=Sound.bgmOn?'on':'off'; }catch{}
   tools();
 }
@@ -7561,6 +7946,21 @@ try{
   Sound.bgmOn=localStorage.tankBgm!=='off';
   radarOn=localStorage.tankRadar!=='off';
 }catch{}
+for(const id of ['music','fx']){
+  const name=id+'Volume',slider=$(name),key='armor.'+name;
+  try{
+    const saved=localStorage.getItem(key);
+    if(saved!==null&&Number.isFinite(+saved))Sound[name]=clamp(+saved,0,1);
+  }catch{}
+  slider.value=Math.round(Sound[name]*100);
+  write(id+'Value',slider.value+'%');
+  slider.oninput=()=>{
+    Sound[name]=slider.valueAsNumber/100;
+    write(id+'Value',slider.value+'%');Sound.mix();
+    try{localStorage.setItem(key,String(Sound[name]))}catch{}
+  };
+  if(id==='fx')slider.onchange=()=>Sound.pulseReady();
+}
 $('radarBox').hidden=!radarOn;
 syncDiffUI();
 
@@ -7733,7 +8133,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>held.delete(e.code));
 window.onblur=()=>{ release(); if(['playing','intro'].includes(game.state)) togglePause(); };
-document.onvisibilitychange=()=>{ if(document.hidden) window.onblur(); };
+document.onvisibilitychange=()=>{ if(document.hidden) window.onblur(); Sound.mix(); };
 
 // 每指只认落点。后按下的方向优先；松开后恢复仍按住的方向。
 function updateControls(){
@@ -7860,7 +8260,9 @@ function buzz(p){ try{ navigator.vibrate&&navigator.vibrate(p); }catch(e){} }
   hitPlayer=function(){ buzz(55); return hp.apply(this,arguments); };
   baseDestroyed=function(){ buzz([90,40,140]); return bd.apply(this,arguments); };
 })();
-addEventListener('pointerdown',()=>{ try{ if(Sound.ctx&&Sound.ctx.state==='suspended') Sound.ctx.resume(); }catch(e){} },{passive:true});
+// 用户首次交互后启动菜单主题。触摸和键盘操作共用同一音频上下文。
+addEventListener('pointerdown',()=>Sound.init(),{passive:true});
+addEventListener('keydown',e=>{if(!e.repeat)Sound.init()});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('contextmenu',e=>{ if(COARSE) e.preventDefault(); });
 tools(); setScreenMode(); menu(); requestAnimationFrame(loop);
