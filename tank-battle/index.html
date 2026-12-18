@@ -165,20 +165,52 @@ footer{color:#9ea9c4;font-size:12px;line-height:1.75;border-top:1px solid #fff1;
 }
 @media(any-pointer:coarse),(pointer:coarse),(max-width:760px){
   #guide{display:none}
-  #pad{display:flex;align-items:center;justify-content:space-between;position:fixed;left:2%;right:2%;bottom:3.5%;pointer-events:none;z-index:6}
-  #pad>*{width:clamp(54px,15vh,84px);aspect-ratio:1;border-radius:50%;color:white;pointer-events:auto;background:#262d45cc;border:2px solid #fff8;touch-action:none;position:relative}
-  #pad #directions{display:grid;grid-template-columns:repeat(3,clamp(44px,min(14vw,16vh),62px));gap:5px;width:auto;aspect-ratio:auto;border:0;background:none;pointer-events:none}
-  #directions button{pointer-events:auto;touch-action:none;aspect-ratio:1;padding:0;border:2px solid #abb6d2;border-radius:12px;background:#262d45eb;box-shadow:inset 0 -4px #10142580;font-size:23px;-webkit-tap-highlight-color:transparent}
-  #directions button:first-child{grid-column:2}
-  #directions button:nth-child(2){grid-column:1}
-  #pad #directions button:active{transform:none;filter:none}
-  #directions button.active{background:#ffc448;color:#24182b;border-color:#ffe299;box-shadow:inset 0 3px #aa620855}
-  #pad #pulse{margin-left:auto;margin-right:10px;font-size:13px;width:clamp(48px,13vh,66px)}
-  #pad #shoot{background:#ffc448e0;color:#24182b}
-  @media(max-aspect-ratio:5/4){
-    #pad{position:relative;order:4;width:93vw;left:auto;right:auto;bottom:auto;padding:5px 0}
-    #arena{height:min(98vw,calc(100dvh - 318px))}
-  }
+  /* 透明层只在三个实际触区接管输入，留出画面中央和基地。 */
+  #pad{display:block;position:absolute;inset:0;z-index:6;pointer-events:none;container-type:inline-size;
+    --floor:0px;--left:0px;--right:0px}
+  #pad>*{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;aspect-ratio:1;
+    cursor:pointer;-webkit-touch-callout:none;--rest:.28;--lit:.62;--anchor:calc(var(--floor) + clamp(68px,19cqw,80px));
+    bottom:var(--anchor);padding:0}
+  #pad>.nearby{--rest:.12;--lit:.24}
+  #pad button{touch-action:none;transition:none;-webkit-touch-callout:none;filter:none}
+  #directions{width:clamp(120px,35cqw,144px);left:calc(var(--left) + clamp(65px,19cqw,80px));transform:translate(-50%,50%)}
+  #directions:before,#directions:after{content:"";position:absolute;pointer-events:none;border-radius:50%}
+  #directions:before{inset:10%;border:1.5px solid #f6faff95;box-shadow:0 1px 3px #080c1855;
+    background:rgb(11 19 32 / var(--rest));transition:background .15s}
+  #directions:after{width:11px;height:11px;top:50%;left:50%;transform:translate(-50%,-50%);
+    background:#0f122533;border:2px solid #fffee8bd}
+  #directions button{position:absolute;top:50%;left:50%;width:44px;height:44px;padding:0;border-radius:50%;
+    transform:translate(-50%,-50%) rotate(var(--angle)) translateY(clamp(-38px,-9cqw,-32px))}
+  #directions [data-dir="0"]{--angle:0deg}
+  #directions [data-dir="1"]{--angle:90deg}
+  #directions [data-dir="2"]{--angle:180deg}
+  #directions [data-dir="3"]{--angle:270deg}
+  #directions button svg{width:20px;height:16px;fill:#fffcf1;filter:drop-shadow(0 1px 2px #10111a)}
+  #directions button.active{background:rgb(255 193 57 / var(--lit));box-shadow:inset 0 0 0 1.5px #ffe7a1}
+  #directions button.active svg{transform:scale(1.15)}
+  #pad #shoot,#pad #pulse{transform:translate(50%,50%);color:#fff9ea;text-shadow:0 1px 3px #101329,0 0 3px #101329}
+  #shoot{width:clamp(88px,25cqw,102px);right:calc(var(--right) + clamp(57px,17cqw,70px));
+    --tint:255 164 12;--edge:#ffe095;font-size:14px}
+  #pulse{width:52px;right:calc(var(--right) + clamp(72px,21cqw,86px));bottom:calc(var(--anchor) + 100px);
+    --tint:28 110 140;--edge:#b5f0ff;font-size:11px}
+  #pad .face{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    position:absolute;inset:10%;border-radius:50%;pointer-events:none;
+    background:rgb(var(--tint) / var(--rest));box-shadow:0 1px 4px #0b1225a6,inset 0 0 0 2px var(--edge);
+    transition:background .12s,box-shadow .09s,transform .09s}
+  #pad .active .face{background:rgb(var(--tint) / var(--lit));box-shadow:0 0 10px var(--edge),inset 0 0 0 3px var(--edge);transform:scale(.96)}
+  #shoot svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.5;filter:drop-shadow(0 1px 2px #18121c)}
+  #pulse .face{inset:3%;gap:0}
+  #pulse svg{width:18px;height:18px;fill:#c3faff;filter:drop-shadow(0 1px 2px #121622)}
+  #pulse.cooling{--rest:.20;--edge:#c1d3e455}
+  #pulse.cooling.nearby{--rest:.12}
+  #pulse.cooling svg{display:none}
+  #pulse.cooling b{font:900 15px Consolas,monospace}
+  #pulse.cooling:after{content:"";position:absolute;inset:1px;border-radius:50%;pointer-events:none;
+    background:conic-gradient(#8aeaff var(--charge),transparent 0);
+    -webkit-mask:radial-gradient(closest-side,transparent 86%,black 90%);mask:radial-gradient(closest-side,transparent 86%,black 90%)}
+  #pulse.ready .face{animation:empReady .6s ease-out}
+  @keyframes empReady{from{background:#44d5ff99;box-shadow:0 0 18px 6px #71ebff,inset 0 0 0 2px #eaffff}}
+  @media(prefers-reduced-motion:reduce){#pulse.ready .face{animation:none}}
 }
 @media(min-aspect-ratio:5/4) and (max-height:660px){
   #arena{width:calc(100vw - 216px)}
@@ -195,7 +227,6 @@ footer{color:#9ea9c4;font-size:12px;line-height:1.75;border-top:1px solid #fff1;
   header{font-size:14px;gap:6px}
   #tools .icon{width:24px;font-size:10px}
   #tools{gap:5px}
-  #pad{right:calc(2% + 206px)}
 }
 @media(max-height:540px){
   #panel{padding-block:10px}
@@ -206,20 +237,14 @@ footer{color:#9ea9c4;font-size:12px;line-height:1.75;border-top:1px solid #fff1;
   #record{font-size:10px}
   #bar .icon{width:30px}
 }
-@media(any-pointer:coarse) and (min-aspect-ratio:5/4) and (min-height:661px){#pad{right:calc(3% + 272px)}}
 @media(max-height:430px) and (min-aspect-ratio:5/4){#radarBox{display:none}#stats{column-gap:8px}aside{padding:4px 2px}#buff{max-height:15px}#camera{padding-top:4px}.views{margin-bottom:2px}}
 
 
 html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
 @media(hover:none){button:hover{filter:none;transform:none}}
-@media(pointer:coarse){
-  #pad #shoot{width:clamp(64px,17vh,96px);font-size:16px;font-weight:900}
-  #pad button:active{filter:brightness(1.25);transform:scale(.94)}
+@media(min-aspect-ratio:5/4){
+  #pad{--floor:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px)}
 }
-@media(pointer:coarse) and (min-aspect-ratio:5/4){
-  #pad{left:max(2%,env(safe-area-inset-left));bottom:max(3.5%,env(safe-area-inset-bottom))}
-}
-@media(pointer:coarse) and (max-aspect-ratio:5/4){#pad{margin-bottom:env(safe-area-inset-bottom,0px)}}
 </style></head>
 <body>
 <div id="cover"></div><canvas id="embers"></canvas>
@@ -267,6 +292,16 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
     <div id="bossTrack"><div id="bossFill"></div></div>
   </div>
   <div id="alertBanner" hidden>⚠ 鹰旗基地正遭攻击！</div>
+  <div id="pad">
+    <div id="directions" role="group" aria-label="按住移动，滑动换向，回中停止">
+      <button data-dir="0" aria-label="向上"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M10 0 20 16 10 12 0 16Z"/></svg></button>
+      <button data-dir="3" aria-label="向左"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M10 0 20 16 10 12 0 16Z"/></svg></button>
+      <button data-dir="2" aria-label="向下"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M10 0 20 16 10 12 0 16Z"/></svg></button>
+      <button data-dir="1" aria-label="向右"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M10 0 20 16 10 12 0 16Z"/></svg></button>
+    </div>
+    <button id="pulse" aria-label="释放脉冲"><span class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 1 4 14h7l-1 9L21 9h-8z"/></svg><b id="pulseText">脉冲</b></span></button>
+    <button id="shoot" aria-label="按住开火"><span class="face"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="9"/><path d="M14 1v8m0 10v8M1 14h8m10 0h8"/><circle cx="14" cy="14" r="1.4"/></svg>开火</span></button>
+  </div>
 </main>
 <aside>
 <header>
@@ -309,12 +344,6 @@ html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-
 </section>
 <footer>拖动旋转 · 滚轮缩放 · V 切视角 · R 复位<br>WASD 移动 · 空格开火 · Shift 脉冲 · B 音乐</footer>
 </aside>
-<div id="pad"><div id="directions" role="group" aria-label="移动方向">
-  <button data-dir="0" aria-label="向上">▲</button>
-  <button data-dir="3" aria-label="向左">◀</button>
-  <button data-dir="2" aria-label="向下">▼</button>
-  <button data-dir="1" aria-label="向右">▶</button>
-</div><button id="pulse">脉冲</button><button id="shoot">开火</button></div>
 </div>
 <div id="veil" hidden><section id="panel" role="dialog" aria-modal="true"></section></div>
 
@@ -4778,6 +4807,7 @@ function fit(){
   renderer.setPixelRatio(ratio); renderer.setSize(width,height,false);
   fxCanvas.width=Math.round(width*ratio); fxCanvas.height=Math.round(height*ratio);
   camera.aspect=width/height; camera.updateProjectionMatrix(); dirty=true;
+  measureControls();
 }
 
 // 在有纹理的方块上保留六个面的 UV，增加窄倒角以便侧光勾勒边界。
@@ -6520,7 +6550,8 @@ function update(dt){
   }else{
     p.moving=false; p.slideSpeed=0;
   }
-  if(held.has('Space')||held.has('KeyJ')||held.has('Enter')||touchFire) tryFire(p);
+  if(held.has('Space')||held.has('KeyJ')||held.has('Enter')||touchFire||fireTap) tryFire(p);
+  fireTap=false;
 
   // 敌军更新
   for(const e of game.enemies){
@@ -6840,6 +6871,7 @@ function render(dt){
 
   renderer.render(scene,camera);
   drawFX();
+  fadeControls();
   var _n=performance.now(); if(_n-lastRadar>66){ lastRadar=_n; drawRadar(); }
 }
 
@@ -7047,8 +7079,10 @@ function drawRadar(){
 }
 
 /* ===================== 输入、HUD、改装池与战报 ===================== */
-let held=new Set(),touchDir=-1,touchFire=false;
-const pressedDirections=new Map();
+let held=new Set(),touchDir=-1,touchFire=false,fireTap=false;
+const pad=$('pad'),directions=$('directions'),shootKey=$('shoot'),pulseKey=$('pulse');
+const controls=new Map(),fingers=new Map();
+let drag,controlBounds=[];
 const mapping={KeyW:0,ArrowUp:0,KeyD:1,ArrowRight:1,KeyS:2,ArrowDown:2,KeyA:3,ArrowLeft:3};
 function direction(){
   if(touchDir>=0) return touchDir;
@@ -7056,9 +7090,8 @@ function direction(){
   return -1;
 }
 function release(){
-  held.clear(); touchFire=false;
-  pressedDirections.clear();
-  updateDirection();
+  held.clear();
+  resetPointers();
 }
 function write(id,v){ var el=$(id); if(el && el.textContent!==String(v)) el.textContent=v; }
 
@@ -7088,7 +7121,14 @@ function updateHUD(){
   var ready=game.pulse<=0;
   write('cool',ready?'就绪':Math.ceil(game.pulse)+'s');
   $('cool').classList.toggle('ready',ready);
-  write('pulse',ready?'脉冲':Math.ceil(game.pulse)+'s');
+  write('pulseText',ready?'脉冲':Math.ceil(game.pulse)+'s');
+  if(ready && pulseKey.classList.contains('cooling'))pulseKey.classList.add('ready');
+  if(!ready){
+    pulseKey.classList.remove('ready');
+    pulseKey.style.setProperty('--charge',(100*clamp(1-game.pulse/game.period,0,1)).toFixed(1)+'%');
+  }
+  pulseKey.classList.toggle('cooling',!ready);
+  pulseKey.setAttribute('aria-disabled',String(!ready));
   var buffs=[[p.invincible,'护盾'],[game.freezeTimer,'冻结'],[game.shovelTimer,'加固']].map(([t,k])=>t>0?k+' '+Math.ceil(t)+'s ':'').join('');
   if(isPlayerHidden(p)) buffs+='树林隐蔽 ';
   if(game.combo>1) buffs+='连击 ×'+game.combo;
@@ -7155,6 +7195,7 @@ function choose(){
 
 function help(){
   dialog('help','FIELD MANUAL','操作与战术指南',
+  (padEnabled.matches?'<div class="tips"><b>触屏</b>　左手按住方向盘移动，滑动换向，回中或松手停止输入。右手按住开火可连射。脉冲在按钮内松手释放，滑出取消。松开操作键后可在战场空白处双指缩放。</div><br>':'')+
   '<div class="tips"><b>战役与无尽</b>　共 <b>8 大主题关卡</b>（第 8 关及无尽每 5 波触发巨型 <b>Boss 战</b>）。可选新兵/标准/精英难度。<br><br><b>驾驶与战斗</b>　<b>WASD / 方向键</b> 移动，<b>空格 / J</b> 连射，<b>Shift</b> 释放 EMP 脉冲清除近身敌弹并眩晕敌军。<b>1 / 2 / 3</b> 可快选改装卡片。<br><br><b>地形与策略</b>　<b>砖墙</b>可两击摧毁（LV.3+ 一击粉碎），<b>满级 LV.4 主炮</b>可破钢墙；<b>冰面</b>带惯性漂移加速；躲入<b>树林</b>可隐蔽伏击；金星敌车掉落补给。<br><br><b>视角与工具</b>　拖动旋转、滚轮缩放，<b>V</b> 切换俯视/斜视/近景，<b>R</b> 复位，<b>N</b> 雷达开关，<b>B</b> 背景音乐，<b>M</b> 静音，<b>P/Esc</b> 暂停。</div>',
   [['返回主菜单',menu]]);
 }
@@ -7338,21 +7379,65 @@ function cycleView(){
   changeView(VIEW_PRESETS[viewPresetIdx]);
 }
 
-let fingers=new Map(),drag;
 const arena=$('arena');
+const padEnabled=matchMedia('(any-pointer:coarse),(pointer:coarse),(max-width:760px)');
+// 相对战场的触区在布局变化时测量，渲染时只检查投影。
+function measureControls(){
+  controlBounds=[];
+  if(!padEnabled.matches||$('game').hidden)return;
+  const bounds=arena.getBoundingClientRect();
+  for(const el of [directions,shootKey,pulseKey]){
+    const r=el.getBoundingClientRect();
+    controlBounds.push({el,x:r.left+r.width/2-bounds.left,y:r.top+r.height/2-bounds.top,
+      radius:r.width*(el===pulseKey ? .47 : .4)});
+  }
+}
+function fadeControls(){
+  if(!controlBounds.length||!game.player)return;
+  const p=game.player,player=project(p.x+TS/2,18,p.y+TS/2),hq=project(312,22,600);
+  const margin=18*Math.min(width,height)/624*view.zoom/100;
+  for(const {el,x,y,radius} of controlBounds){
+    const near=Math.hypot(player.x-x,player.y-y)<radius+margin||
+      (game.baseAlive&&Math.hypot(hq.x-x,hq.y-y)<radius+margin);
+    el.classList.toggle('nearby',near);
+  }
+}
+function cancelCamera(){
+  for(const id of fingers.keys())if(arena.hasPointerCapture(id))arena.releasePointerCapture(id);
+  fingers.clear();drag=null;
+}
+function resetPointers(){
+  cancelCamera();
+  for(const [id,c] of controls)if(c.el.hasPointerCapture(id))c.el.releasePointerCapture(id);
+  controls.clear();fireTap=false;
+  updateControls();
+}
+function layoutChanged(){
+  resetPointers();measureControls();
+}
+matchMedia('(orientation:landscape)').addEventListener('change',layoutChanged);
+padEnabled.addEventListener('change',layoutChanged);
 function anchor(){
   const a=[...fingers.values()];
   drag={...view,x:a[0]?.x,y:a[0]?.y,span:a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0};
 }
-arena.onpointerdown=e=>{ arena.setPointerCapture(e.pointerId); fingers.set(e.pointerId,e); anchor(); };
+arena.onpointerdown=e=>{
+  if(pad.contains(e.target)||controls.size||fingers.size>=2)return;
+  if(fingers.size && (e.pointerType!=='touch'||fingers.values().next().value.pointerType!=='touch'))return;
+  arena.setPointerCapture(e.pointerId); fingers.set(e.pointerId,e); anchor();
+};
 arena.onpointermove=e=>{
   if(!fingers.has(e.pointerId)) return;
   fingers.set(e.pointerId,e);
-  if(fingers.size===1) COARSE||changeView({yaw:drag.yaw-(e.x-drag.x)*.26,pitch:drag.pitch+(e.y-drag.y)*.22});
+  if(fingers.size===1){
+    if(e.pointerType!=='touch')changeView({yaw:drag.yaw-(e.x-drag.x)*.26,pitch:drag.pitch+(e.y-drag.y)*.22});
+  }
   else if(drag.span){ let [a,b]=fingers.values(); changeView({zoom:drag.zoom*Math.hypot(a.x-b.x,a.y-b.y)/drag.span}); }
 };
-arena.onlostpointercapture=e=>{ fingers.delete(e.pointerId); anchor(); };
-arena.ondblclick=COARSE?null:$('reset').onclick;
+arena.onpointerup=arena.onpointercancel=arena.onlostpointercapture=e=>{
+  if(fingers.delete(e.pointerId))anchor();
+};
+arena.ondblclick=e=>{if(!COARSE&&!pad.contains(e.target))$('reset').click()};
 arena.onwheel=e=>{ e.preventDefault(); changeView({zoom:view.zoom-Math.sign(e.deltaY)*8}); };
 arena.oncontextmenu=e=>e.preventDefault();
 
@@ -7386,25 +7471,78 @@ document.addEventListener('keyup',e=>held.delete(e.code));
 window.onblur=()=>{ release(); if(['playing','intro'].includes(game.state)) togglePause(); };
 document.onvisibilitychange=()=>{ if(document.hidden) window.onblur(); };
 
-$('shoot').onpointerdown=e=>{ e.currentTarget.setPointerCapture(e.pointerId); touchFire=true; buzz(8); };
-$('shoot').onlostpointercapture=$('shoot').onpointercancel=()=>touchFire=false;
-$('pulse').onpointerdown=e=>{ buzz(18); pulse(); };
-function updateDirection(){
-  const active=Array.from(pressedDirections.values()).pop();
-  touchDir=active ? Number(active.dataset.dir) : -1;
-  for(const button of $('directions').children) button.classList.toggle('active',button===active);
+// 每指只认落点。后按下的方向优先；松开后恢复仍按住的方向。
+function updateControls(){
+  touchDir=-1;touchFire=false;
+  let armed=false;
+  for(const c of controls.values()){
+    if(c.el===directions)touchDir=c.dir;
+    else if(c.el===shootKey)touchFire=true;
+    else if(c.armed)armed=true;
+  }
+  for(const b of directions.children)b.classList.toggle('active',Number(b.dataset.dir)===touchDir);
+  shootKey.classList.toggle('active',touchFire);
+  pulseKey.classList.toggle('active',armed);
 }
-for(const button of $('directions').children){
-  button.onpointerdown=e=>{
-    if(e.button!==0) return;
-    button.setPointerCapture(e.pointerId);
-    pressedDirections.set(e.pointerId,button);
-    updateDirection();
-  };
-  button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{
-    if(pressedDirections.delete(e.pointerId)) updateDirection();
-  };
+function steer(c,e){
+  const x=e.clientX-c.x,y=e.clientY-c.y,d=Math.hypot(x,y);
+  // 回中死区 + 斜线两侧的迟滞，手指细微抖动不会反复切换轴向。
+  const values=[-y,x,y,-x],max=Math.max(...values);
+  if(d<(c.dir<0?13:10))return -1;
+  if(c.dir>=0 && values[c.dir]+Math.min(8,d*.25)>max)return c.dir;
+  return values.indexOf(max);
 }
+function insidePulse(c,e){
+  return Math.hypot(e.clientX-c.x,e.clientY-c.y)<=c.radius;
+}
+pad.onpointerdown=e=>{
+  if(e.button!==0||!['playing','intro'].includes(game.state))return;
+  const el=e.target.closest('#directions,#shoot,#pulse');
+  if(!el)return;
+  e.preventDefault();
+  cancelCamera();
+  el.setPointerCapture(e.pointerId);
+  const r=el.getBoundingClientRect();
+  const c={el,x:r.left+r.width/2,y:r.top+r.height/2,radius:r.width/2,dir:-1};
+  if(el===directions){
+    c.dir=steer(c,e);
+    if(c.dir>=0)buzz(6);
+  }else if(el===shootKey){
+    if(!touchFire){
+      // 即使按下和抬起都发生在两帧之间，也让下一次物理更新读取一次开火输入。
+      fireTap=game.state==='playing';
+      buzz(8);
+    }
+  }else{
+    c.armed=game.state==='playing'&&game.pulse<=0&&insidePulse(c,e);
+  }
+  controls.set(e.pointerId,c);
+  updateControls();
+};
+pad.onpointermove=e=>{
+  const c=controls.get(e.pointerId);
+  if(!c)return;
+  if(c.el===directions){
+    const dir=steer(c,e);
+    if(dir===c.dir)return;
+    c.dir=dir;
+  }else if(c.armed&&!insidePulse(c,e)){
+    c.armed=false;
+  }else return;
+  updateControls();
+};
+pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
+  const c=controls.get(e.pointerId);
+  if(!c)return;
+  controls.delete(e.pointerId);
+  if(c.el===shootKey&&e.type!=='pointerup')fireTap=false;
+  if(c.armed&&e.type==='pointerup'&&insidePulse(c,e)&&game.state==='playing'&&game.pulse<=0){
+    pulse();buzz(18);
+    for(const other of controls.values())if(other.el===pulseKey)other.armed=false;
+    updateHUD();
+  }
+  updateControls();
+};
 
 const emb=$('embers'),ctx=emb.getContext('2d'),sparks=Array.from({length:64},()=>[Math.random(),Math.random(),Math.random()]);
 const RM=matchMedia('(prefers-reduced-motion: reduce)');

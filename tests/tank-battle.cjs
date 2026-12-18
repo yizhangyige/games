@@ -30,14 +30,25 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
  assert.deepEqual(errors,[]);
  if(mode==='mobile'){
    const client=await page.context().newCDPSession(page);
-   const send=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+   const send=async(type,...touchPoints)=>{
+     await client.send('Input.dispatchTouchEvent',{type,touchPoints});
+     // Chrome may deliver coalesced pointer moves on the next animation frame.
+     if(type==='touchMove')await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+   };
    const state=()=>page.evaluate(()=>[direction(),touchFire,game.state]);
    assert.deepEqual(await page.evaluate(()=>[game.level,game.endless]),[7,false]);
-   for(const [width,height] of [[390,844],[844,390],[375,667],[667,375],[768,1024],[1024,768]]){
+   for(const [width,height] of [[390,844],[844,390],[320,568],[568,320],[375,667],[667,375],[768,1024],[1024,768]]){
      await page.setViewportSize({width,height});
      await page.waitForTimeout(150);
      const pts=await page.evaluate(()=>{
        game.state='playing';render(1/60);
+       const a=$('arena').getBoundingClientRect();
+       const [d,s,p]=['directions','shoot','pulse'].map(id=>$(id).getBoundingClientRect());
+       for(const key of [d,s,p]){
+         if(key.left<a.left||key.right>a.right||key.top<a.top||key.bottom>a.bottom)throw Error('Key outside arena');
+       }
+       if(p.bottom+12>s.top||d.right>=p.left||d.right>=s.left)throw Error('No finger clearance');
+       if(d.width<120||s.width<88||p.width<48)throw Error('Small touch target');
        return [...document.querySelectorAll('#directions button'),$('shoot'),$('pulse'),$('pause')].map((b,id)=>{
          const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
          if(r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight||!b.contains(document.elementFromPoint(x,y)))
@@ -45,9 +56,21 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
          return {x,y,id:id+1};
        });
      });
-     await send('touchStart',pts[0],pts[4]);
-     await send('touchMove',{...pts[3],id:pts[0].id},pts[4]);
+     const [up,left,,right,fire,emp]=pts;
+     const center={x:up.x,y:left.y,id:up.id};
+     const camera=await page.evaluate(()=>({...view}));
+     await send('touchStart',up,fire);
      assert.deepEqual(await state(),[0,true,'playing']);
+     // A slight diagonal drift keeps the old direction. Cross the threshold to turn.
+     await send('touchMove',{...center,x:center.x+25,y:center.y-23},fire);
+     assert.deepEqual(await state(),[0,true,'playing']);
+     await send('touchMove',{...right,id:up.id},{...emp,id:fire.id});
+     assert.deepEqual(await state(),[1,true,'playing']);
+     assert.deepEqual(await page.evaluate(()=>[game.pulse,fingers.size,{...view}]),[0,0,camera]);
+     await send('touchMove',center,fire);
+     assert.deepEqual(await state(),[-1,true,'playing']);
+     await send('touchMove',{...right,id:up.id},fire);
+     assert.deepEqual(await state(),[1,true,'playing']);
      const fired=await page.evaluate(()=>{
        const n=game.stats.shots;
        for(let i=0;i<45;i++)update(1/120);
@@ -59,14 +82,77 @@ const save=(name,data)=>require('node:fs').writeFileSync(path.join(output,name+'
      await send('touchStart',pts[1],pts[2]);assert.deepEqual(await state(),[2,false,'playing']);
      await send('touchEnd',pts[2]);assert.deepEqual(await state(),[3,false,'playing']);
      await send('touchEnd');
+     await send('touchStart',fire,{...fire,id:8,x:fire.x+16});
+     await send('touchEnd',fire);assert.deepEqual(await state(),[-1,true,'playing']);
+     await send('touchEnd');assert.deepEqual(await state(),[-1,false,'playing']);
+     // Sliding out of EMP cancels it permanently, even when re-entering on release.
+     await send('touchStart',emp);
+     await send('touchMove',{...fire,id:emp.id});
+     await send('touchMove',emp);
+     await send('touchEnd');
+     assert.deepEqual(await page.evaluate(()=>[game.pulse,touchFire]),[0,false]);
+     await send('touchStart',emp);
+     assert.equal(await page.evaluate(()=>game.pulse),0);
+     await send('touchCancel');
+     assert.equal(await page.evaluate(()=>game.pulse),0);
      await page.locator('#pulse').tap();
-     assert.ok(await page.evaluate(()=>game.pulse>0));
+     assert.ok(await page.evaluate(()=>game.pulse>0 && $('pulse').classList.contains('cooling')));
+     await send('touchStart',emp);
+     await page.evaluate(()=>{game.pulse=0;updateHUD()});
+     await send('touchEnd');
+     assert.ok(await page.evaluate(()=>!game.pulse&&$('pulse').classList.contains('ready')));
+     await send('touchStart',up,fire);
+     await page.keyboard.press('p');
+     assert.deepEqual(await state(),[-1,false,'paused']);
+     await send('touchCancel');
+     await page.getByText('继续战斗',{exact:true}).tap();
      await page.locator('#pause').tap();assert.deepEqual(await state(),[-1,false,'paused']);
      await page.getByText('继续战斗',{exact:true}).tap();
      await page.locator('#pause').tap();await page.getByText('重新开始',{exact:true}).tap();
      assert.deepEqual(await state(),[-1,false,'intro']);
      console.log(width,height,'campaign, drag, simultaneous fire, release, pulse, pause, restart ok');
    }
+   const [a,b,fire]=await page.evaluate(()=>{
+     game.state='playing';changeView({zoom:100});
+     const rect=$('arena').getBoundingClientRect(),k=$('shoot').getBoundingClientRect();
+     return [{x:rect.x+250,y:rect.y+200,id:1},{x:rect.x+400,y:rect.y+200,id:2},
+       {x:k.x+k.width/2,y:k.y+k.height/2,id:3}];
+   });
+   await send('touchStart',a,b);
+   await send('touchMove',a,{...b,x:b.x+30});
+   assert.equal(await page.evaluate(()=>view.zoom),120);
+   await send('touchStart',a,{...b,x:b.x+30},fire);
+   await send('touchMove',a,b,fire);
+   assert.deepEqual(await page.evaluate(()=>[view.zoom,touchFire,fingers.size]),[120,true,0]);
+   await send('touchCancel');
+   // The loop is stopped. A press and release between ticks must still register once.
+   await send('touchStart',fire);
+   await send('touchEnd');
+   assert.equal(await page.evaluate(()=>{
+     const before=game.stats.shots;
+     update(1/120);
+     if(touchFire||fireTap)throw Error('stuck fire after a tap');
+     return game.stats.shots-before;
+   }),1);
+   await send('touchStart',fire);
+   await send('touchCancel');
+   assert.equal(await page.evaluate(()=>fireTap||touchFire),false);
+   await send('touchStart',fire);
+   await page.setViewportSize({width:390,height:844});
+   await page.waitForFunction(()=>!touchFire&&controls.size===0);
+   await send('touchCancel');
+   const fades=await page.evaluate(()=>{
+     changeView({pitch:90,yaw:0,zoom:100});game.shake=0;
+     const faded=[];
+     for(const col of [1,6,11]){
+       game.player.x=col*48+6;game.player.y=11*48+6;
+       render(1/60);
+       faded.push([...document.querySelectorAll('#pad .nearby')].map(el=>el.id));
+     }
+     return faded;
+   });
+   assert.deepEqual(fades,[['directions'],[],['shoot']]);
+   console.log('pinch, camera interruption, rotation release and control fading ok');
  }
  if(mode==='stress'){
    console.log(await page.evaluate(()=>{
